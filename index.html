@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CaseLens AI — Legal Practice Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-slate-900 text-white py-4 px-6 shadow">
+        <div class="max-w-5xl mx-auto flex justify-between items-center">
+            <div>
+                <h1 class="text-xl font-bold tracking-tight">⚖️ CaseLens AI</h1>
+                <p class="text-xs text-slate-400">RAG Case Assistant • Task Extractor • Risk Analyzer</p>
+            </div>
+            <a href="/docs" target="_blank" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded">API
+                Docs</a>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto p-6 space-y-6">
+
+        <!-- Section 1: Upload PDF to Case -->
+        <section class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <h2 class="text-lg font-semibold mb-3">1. Upload Case Document (PDF)</h2>
+            <div class="flex flex-wrap gap-3 items-center">
+                <input id="uploadCaseNum" type="number" value="101" placeholder="Case #"
+                    class="border rounded-lg px-3 py-2 w-28 text-sm">
+                <input id="pdfFile" type="file" accept=".pdf"
+                    class="text-sm file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                <button onclick="uploadPDF()"
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Upload &
+                    Index</button>
+                <button onclick="extractTasks()"
+                    class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Extract
+                    Tasks</button>
+                <button onclick="analyzeRisks()"
+                    class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Analyze
+                    Risks</button>
+            </div>
+            <p id="uploadStatus" class="text-sm mt-3 text-slate-600"></p>
+        </section>
+
+        <!-- Section 2: Ask Case AI (RAG) -->
+        <section class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <h2 class="text-lg font-semibold mb-3">2. Ask Case AI (Zero-Hallucination RAG)</h2>
+            <div class="flex flex-wrap gap-3 mb-3">
+                <input id="clientName" type="text" value="John Doe" placeholder="Client Name"
+                    class="border rounded-lg px-3 py-2 w-40 text-sm">
+                <input id="askCaseNum" type="number" value="101" placeholder="Case #"
+                    class="border rounded-lg px-3 py-2 w-28 text-sm">
+                <input id="questionInput" type="text" placeholder="Ask a question about this case..."
+                    class="border rounded-lg px-3 py-2 flex-1 text-sm">
+                <button onclick="askAI()"
+                    class="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-lg text-sm font-medium">Ask</button>
+            </div>
+            <div id="ragOutput" class="hidden bg-slate-50 border rounded-lg p-4 text-sm space-y-2"></div>
+        </section>
+
+        <!-- Section 3: Structured Output (Tasks / Risks) -->
+        <section id="analysisSection" class="hidden bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <h2 id="analysisTitle" class="text-lg font-semibold mb-3">Analysis Result</h2>
+            <pre id="analysisOutput" class="bg-slate-900 text-emerald-300 p-4 rounded-lg text-xs overflow-x-auto"></pre>
+        </section>
+
+    </main>
+
+    <script>
+        async function uploadPDF() {
+            const file = document.getElementById("pdfFile").files[0];
+            const caseNum = document.getElementById("uploadCaseNum").value;
+            const status = document.getElementById("uploadStatus");
+            if (!file) return alert("Please select a PDF file first.");
+
+            status.innerText = "Uploading and indexing into ChromaDB...";
+            const formData = new FormData();
+            formData.append("file", file);
+
+            const res = await fetch(`/upload-document?case_number=${caseNum}`, { method: "POST", body: formData });
+            const data = await res.json();
+            status.innerText = data.error ? `Error: ${data.error}` : `✅ Indexed "${data.filename}" (${data.total_pages} pages, ${data.total_chunks_saved} chunks) under Case #${data.case_number}`;
+        }
+
+        async function askAI() {
+            const out = document.getElementById("ragOutput");
+            out.classList.remove("hidden");
+            out.innerHTML = "<p class='text-slate-500'>Searching case documents...</p>";
+
+            const res = await fetch("/ask", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    client_name: document.getElementById("clientName").value,
+                    case_number: parseInt(document.getElementById("askCaseNum").value),
+                    question: document.getElementById("questionInput").value
+                })
+            });
+            const data = await res.json();
+            if (data.error) {
+                out.innerHTML = `<p class="text-rose-600 font-medium">${data.error}</p>`;
+            } else {
+                const sourcesHtml = data.sources.length
+                    ? `<div class="pt-2 border-t text-xs text-slate-500"><strong>Sources:</strong> ${data.sources.join(" • ")}</div>`
+                    : "";
+                out.innerHTML = `<p class="whitespace-pre-line">${data.ai_reply}</p>${sourcesHtml}`;
+            }
+        }
+
+        async function runFileAnalysis(endpoint, title) {
+            const file = document.getElementById("pdfFile").files[0];
+            if (!file) return alert("Please select a PDF file first.");
+
+            const section = document.getElementById("analysisSection");
+            const output = document.getElementById("analysisOutput");
+            document.getElementById("analysisTitle").innerText = title;
+            section.classList.remove("hidden");
+            output.innerText = "Analyzing document with AI...";
+
+            const formData = new FormData();
+            formData.append("file", file);
+
+            const res = await fetch(endpoint, { method: "POST", body: formData });
+            const data = await res.json();
+            output.innerText = JSON.stringify(data, null, 2);
+        }
+
+        const extractTasks = () => runFileAnalysis("/extract-tasks", "📋 Extracted Legal Tasks & Deadlines");
+        const analyzeRisks = () => runFileAnalysis("/analyze-risks", "🚨 Contract Risk Analysis Report");
+    </script>
+</body>
+
+</html>
