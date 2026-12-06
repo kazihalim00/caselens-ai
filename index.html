@@ -4,132 +4,638 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CaseLens AI — Legal Practice Assistant</title>
+    <title>CaseLens AI — Legal Intelligence Workspace</title>
     <script src="https://cdn.tailwindcss.com"></script>
-</head>
-
-<body class="bg-slate-50 text-slate-800 min-h-screen">
-
-    <!-- Header -->
-    <header class="bg-slate-900 text-white py-4 px-6 shadow">
-        <div class="max-w-5xl mx-auto flex justify-between items-center">
-            <div>
-                <h1 class="text-xl font-bold tracking-tight">⚖️ CaseLens AI</h1>
-                <p class="text-xs text-slate-400">RAG Case Assistant • Task Extractor • Risk Analyzer</p>
-            </div>
-            <a href="/docs" target="_blank" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded">API
-                Docs</a>
-        </div>
-    </header>
-
-    <main class="max-w-5xl mx-auto p-6 space-y-6">
-
-        <!-- Section 1: Upload PDF to Case -->
-        <section class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-            <h2 class="text-lg font-semibold mb-3">1. Upload Case Document (PDF)</h2>
-            <div class="flex flex-wrap gap-3 items-center">
-                <input id="uploadCaseNum" type="number" value="101" placeholder="Case #"
-                    class="border rounded-lg px-3 py-2 w-28 text-sm">
-                <input id="pdfFile" type="file" accept=".pdf"
-                    class="text-sm file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
-                <button onclick="uploadPDF()"
-                    class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Upload &
-                    Index</button>
-                <button onclick="extractTasks()"
-                    class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Extract
-                    Tasks</button>
-                <button onclick="analyzeRisks()"
-                    class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Analyze
-                    Risks</button>
-            </div>
-            <p id="uploadStatus" class="text-sm mt-3 text-slate-600"></p>
-        </section>
-
-        <!-- Section 2: Ask Case AI (RAG) -->
-        <section class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-            <h2 class="text-lg font-semibold mb-3">2. Ask Case AI (Zero-Hallucination RAG)</h2>
-            <div class="flex flex-wrap gap-3 mb-3">
-                <input id="clientName" type="text" value="John Doe" placeholder="Client Name"
-                    class="border rounded-lg px-3 py-2 w-40 text-sm">
-                <input id="askCaseNum" type="number" value="101" placeholder="Case #"
-                    class="border rounded-lg px-3 py-2 w-28 text-sm">
-                <input id="questionInput" type="text" placeholder="Ask a question about this case..."
-                    class="border rounded-lg px-3 py-2 flex-1 text-sm">
-                <button onclick="askAI()"
-                    class="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-lg text-sm font-medium">Ask</button>
-            </div>
-            <div id="ragOutput" class="hidden bg-slate-50 border rounded-lg p-4 text-sm space-y-2"></div>
-        </section>
-
-        <!-- Section 3: Structured Output (Tasks / Risks) -->
-        <section id="analysisSection" class="hidden bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-            <h2 id="analysisTitle" class="text-lg font-semibold mb-3">Analysis Result</h2>
-            <pre id="analysisOutput" class="bg-slate-900 text-emerald-300 p-4 rounded-lg text-xs overflow-x-auto"></pre>
-        </section>
-
-    </main>
-
-    <script>
-        async function uploadPDF() {
-            const file = document.getElementById("pdfFile").files[0];
-            const caseNum = document.getElementById("uploadCaseNum").value;
-            const status = document.getElementById("uploadStatus");
-            if (!file) return alert("Please select a PDF file first.");
-
-            status.innerText = "Uploading and indexing into ChromaDB...";
-            const formData = new FormData();
-            formData.append("file", file);
-
-            const res = await fetch(`/upload-document?case_number=${caseNum}`, { method: "POST", body: formData });
-            const data = await res.json();
-            status.innerText = data.error ? `Error: ${data.error}` : `✅ Indexed "${data.filename}" (${data.total_pages} pages, ${data.total_chunks_saved} chunks) under Case #${data.case_number}`;
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        html,
+        body {
+            font-family: 'Inter', sans-serif;
+            width: 100%;
+            max-width: 100%;
+            overflow: hidden;
+            overscroll-behavior: none;
         }
 
-        async function askAI() {
-            const out = document.getElementById("ragOutput");
-            out.classList.remove("hidden");
-            out.innerHTML = "<p class='text-slate-500'>Searching case documents...</p>";
+        .scrollbar-thin::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
 
-            const res = await fetch("/ask", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    client_name: document.getElementById("clientName").value,
-                    case_number: parseInt(document.getElementById("askCaseNum").value),
-                    question: document.getElementById("questionInput").value
-                })
-            });
-            const data = await res.json();
-            if (data.error) {
-                out.innerHTML = `<p class="text-rose-600 font-medium">${data.error}</p>`;
-            } else {
-                const sourcesHtml = data.sources.length
-                    ? `<div class="pt-2 border-t text-xs text-slate-500"><strong>Sources:</strong> ${data.sources.join(" • ")}</div>`
-                    : "";
-                out.innerHTML = `<p class="whitespace-pre-line">${data.ai_reply}</p>${sourcesHtml}`;
+        .scrollbar-thin::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .scrollbar-thin::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+
+        .dark-scroll::-webkit-scrollbar-thumb {
+            background: #334155;
+        }
+
+        @keyframes pulse-dot {
+
+            0%,
+            80%,
+            100% {
+                opacity: 0.3;
+                transform: scale(0.8);
+            }
+
+            40% {
+                opacity: 1;
+                transform: scale(1);
             }
         }
 
-        async function runFileAnalysis(endpoint, title) {
-            const file = document.getElementById("pdfFile").files[0];
-            if (!file) return alert("Please select a PDF file first.");
-
-            const section = document.getElementById("analysisSection");
-            const output = document.getElementById("analysisOutput");
-            document.getElementById("analysisTitle").innerText = title;
-            section.classList.remove("hidden");
-            output.innerText = "Analyzing document with AI...";
-
-            const formData = new FormData();
-            formData.append("file", file);
-
-            const res = await fetch(endpoint, { method: "POST", body: formData });
-            const data = await res.json();
-            output.innerText = JSON.stringify(data, null, 2);
+        .dot-1 {
+            animation: pulse-dot 1.4s infinite 0s;
         }
 
-        const extractTasks = () => runFileAnalysis("/extract-tasks", "📋 Extracted Legal Tasks & Deadlines");
-        const analyzeRisks = () => runFileAnalysis("/analyze-risks", "🚨 Contract Risk Analysis Report");
+        .dot-2 {
+            animation: pulse-dot 1.4s infinite 0.2s;
+        }
+
+        .dot-3 {
+            animation: pulse-dot 1.4s infinite 0.4s;
+        }
+    </style>
+</head>
+
+<body class="bg-slate-100 text-slate-900 h-screen w-full overflow-hidden flex flex-col">
+
+    <!-- TOP BAR (Slim & Dense) -->
+    <header
+        class="h-12 bg-slate-950 text-white px-4 flex items-center justify-between border-b border-slate-800 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+            <div class="flex items-center gap-2 shrink-0">
+                <div class="w-7 h-7 rounded-md bg-indigo-600 flex items-center justify-center">
+                    <i data-lucide="scale" class="w-4 h-4 text-white"></i>
+                </div>
+                <span class="font-bold text-sm tracking-tight">CaseLens AI</span>
+            </div>
+            <span class="text-slate-700 hidden sm:inline">|</span>
+            <span class="text-xs text-slate-400 hidden md:inline truncate">Zero-Hallucination Legal RAG & Contract
+                Intelligence</span>
+        </div>
+
+        <div class="flex items-center gap-3 text-xs shrink-0">
+            <span
+                class="flex items-center gap-1.5 text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-full font-medium">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                ChromaDB Active
+            </span>
+            <a href="/docs" target="_blank"
+                class="text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-md flex items-center gap-1 transition">
+                <span>API Docs</span>
+                <i data-lucide="external-link" class="w-3 h-3"></i>
+            </a>
+        </div>
+    </header>
+
+    <!-- 3-COLUMN WORKSPACE -->
+    <div class="flex-1 flex min-h-0 w-full overflow-hidden">
+
+        <!-- COLUMN 1: LEFT SIDEBAR (Case & Document Controls) -->
+        <aside
+            class="w-60 bg-slate-900 text-slate-200 flex flex-col border-r border-slate-800 shrink-0 overflow-y-auto scrollbar-thin dark-scroll">
+            <div class="p-4 space-y-4">
+                <!-- Case Inputs -->
+                <div class="space-y-2.5">
+                    <h2 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Case Context</h2>
+                    <div class="grid grid-cols-3 gap-2">
+                        <div class="col-span-1">
+                            <label class="block text-[11px] text-slate-400 mb-1">Case #</label>
+                            <input id="caseNumber" type="number" value="101"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div class="col-span-2">
+                            <label class="block text-[11px] text-slate-400 mb-1">Client</label>
+                            <input id="clientName" type="text" value="John Doe"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Upload Box -->
+                <div class="space-y-2.5 pt-2 border-t border-slate-800">
+                    <h2 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Document Upload</h2>
+                    <label id="dropZone" for="pdfFile"
+                        class="flex flex-col items-center justify-center border border-dashed border-slate-700 hover:border-indigo-400 bg-slate-950/60 rounded-lg p-4 cursor-pointer transition text-center">
+                        <i data-lucide="upload-cloud" class="w-5 h-5 text-indigo-400 mb-1.5"></i>
+                        <p class="text-xs font-medium text-slate-200">Drop PDF or Click</p>
+                        <p class="text-[10px] text-slate-500 mt-0.5">Max 10MB • PDF only</p>
+                        <input id="pdfFile" type="file" accept=".pdf" class="hidden" onchange="handleFileSelect(this)">
+                    </label>
+
+                    <div id="selectedFileCard"
+                        class="hidden bg-slate-950 border border-slate-800 rounded-md px-2.5 py-2 flex items-center gap-2">
+                        <i data-lucide="file-text" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
+                        <span id="selectedFileName" class="text-[11px] text-slate-200 truncate flex-1"></span>
+                    </div>
+
+                    <button id="uploadBtn" onclick="uploadPDF()"
+                        class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold py-2 px-3 rounded-md flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="database" class="w-3.5 h-3.5"></i>
+                        <span>Index to Case</span>
+                    </button>
+
+                    <div id="uploadStatus" class="hidden text-[11px] rounded-md p-2 leading-snug"></div>
+                </div>
+
+                <!-- Indexed Files -->
+                <div class="pt-2 border-t border-slate-800">
+                    <h2 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Indexed Files</h2>
+                    <ul id="indexedList" class="space-y-1.5 text-[11px]">
+                        <li id="noFilesMsg" class="text-slate-500 italic">No documents indexed yet.</li>
+                    </ul>
+                </div>
+            </div>
+        </aside>
+
+        <!-- COLUMN 2: CENTER RAG CHAT (Flexible Main Area) -->
+        <main class="flex-1 flex flex-col min-w-0 bg-white border-r border-slate-200">
+            <!-- Sub-header -->
+            <div class="h-11 px-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70 shrink-0">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="message-square" class="w-4 h-4 text-indigo-600"></i>
+                    <h2 class="text-xs font-bold text-slate-800">Case Assistant (RAG)</h2>
+                </div>
+                <button onclick="clearChat()"
+                    class="text-[11px] text-slate-500 hover:text-slate-800 flex items-center gap-1">
+                    <i data-lucide="trash-2" class="w-3 h-3"></i>
+                    Clear
+                </button>
+            </div>
+
+            <!-- Messages Area -->
+            <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin bg-slate-50/40">
+                <div id="chatWelcome" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                    <div class="flex items-center gap-2 mb-1.5">
+                        <span class="w-6 h-6 rounded-md bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        </span>
+                        <h3 class="text-xs font-bold text-slate-800">Ready to analyze your case</h3>
+                    </div>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        Upload and index a PDF from the left sidebar, then ask any question below. Answers are strictly
+                        cited with exact page numbers—no hallucinations.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Quick Prompt Chips + Input -->
+            <div class="p-3 bg-white border-t border-slate-200 space-y-2 shrink-0">
+                <div class="flex flex-wrap gap-1.5">
+                    <button onclick="usePrompt('What is the main purpose of this document?')"
+                        class="text-[11px] bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full border border-slate-200 transition">📄
+                        Overview</button>
+                    <button onclick="usePrompt('Who are the key parties mentioned?')"
+                        class="text-[11px] bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full border border-slate-200 transition">👥
+                        Parties</button>
+                    <button onclick="usePrompt('List all key obligations and rules.')"
+                        class="text-[11px] bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full border border-slate-200 transition">⚖️
+                        Obligations</button>
+                    <button onclick="usePrompt('Are there any deadlines or penalties?')"
+                        class="text-[11px] bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full border border-slate-200 transition">⏰
+                        Deadlines</button>
+                </div>
+                <form onsubmit="event.preventDefault(); askAI();" class="flex gap-2">
+                    <input id="questionInput" type="text" placeholder="Ask a question about Case #101..."
+                        class="flex-1 min-w-0 bg-slate-50 border border-slate-300 focus:bg-white focus:border-indigo-500 rounded-lg px-3.5 py-2 text-xs focus:outline-none transition">
+                    <button type="submit"
+                        class="bg-slate-900 hover:bg-indigo-600 text-white px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shrink-0">
+                        <span>Ask</span>
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                    </button>
+                </form>
+            </div>
+        </main>
+
+        <!-- COLUMN 3: RIGHT INTELLIGENCE PANEL (Tasks & Risk Audit) -->
+        <section class="w-72 lg:w-80 xl:w-96 bg-slate-50 flex flex-col shrink-0 min-h-0">
+            <!-- Panel Header with Tabs -->
+            <div class="h-11 px-3 border-b border-slate-200 bg-white flex items-center justify-between shrink-0 gap-2">
+                <div class="flex items-center gap-1 min-w-0">
+                    <button onclick="switchRightTab('tasks')" id="rtab-tasks"
+                        class="px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 transition shrink-0">
+                        <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+                        Tasks
+                    </button>
+                    <button onclick="switchRightTab('risks')" id="rtab-risks"
+                        class="px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-transparent flex items-center gap-1 transition shrink-0">
+                        <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+                        Risks
+                    </button>
+                </div>
+                <button onclick="runActiveAnalysis()" id="runAnalysisBtn"
+                    class="bg-slate-900 hover:bg-indigo-600 text-white text-[11px] font-semibold px-2.5 py-1 rounded-md flex items-center gap-1 transition shrink-0">
+                    <i data-lucide="zap" class="w-3 h-3"></i>
+                    <span>Run</span>
+                </button>
+            </div>
+
+            <!-- RIGHT TAB 1: TASKS -->
+            <div id="rview-tasks" class="flex-1 overflow-y-auto p-4 space-y-3 scrollbar-thin">
+                <div id="tasksEmpty"
+                    class="bg-white border border-dashed border-slate-300 rounded-xl p-5 text-center mt-4">
+                    <i data-lucide="clipboard-list" class="w-7 h-7 text-emerald-500 mx-auto mb-2"></i>
+                    <h3 class="text-xs font-bold text-slate-800">Task & Deadline Extractor</h3>
+                    <p class="text-[11px] text-slate-500 mt-1 mb-3">Select a PDF on the left and extract parties,
+                        deadlines, and action items in structured JSON.</p>
+                    <button onclick="extractTasks()"
+                        class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2 rounded-lg transition">Extract
+                        Tasks Now</button>
+                </div>
+
+                <div id="tasksLoading" class="hidden bg-white border border-slate-200 rounded-xl p-8 text-center">
+                    <div class="inline-flex gap-1.5 mb-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 dot-1"></span>
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 dot-2"></span>
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 dot-3"></span>
+                    </div>
+                    <p class="text-xs font-medium text-slate-600">Extracting structured tasks...</p>
+                </div>
+
+                <div id="tasksResult" class="hidden space-y-3"></div>
+            </div>
+
+            <!-- RIGHT TAB 2: RISKS -->
+            <div id="rview-risks" class="hidden flex-1 overflow-y-auto p-4 space-y-3 scrollbar-thin">
+                <div id="risksEmpty"
+                    class="bg-white border border-dashed border-slate-300 rounded-xl p-5 text-center mt-4">
+                    <i data-lucide="shield-alert" class="w-7 h-7 text-rose-500 mx-auto mb-2"></i>
+                    <h3 class="text-xs font-bold text-slate-800">Contract Risk Analyzer</h3>
+                    <p class="text-[11px] text-slate-500 mt-1 mb-3">Scan the selected PDF for red flags, missing
+                        clauses, and legal exposure.</p>
+                    <button onclick="analyzeRisks()"
+                        class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-4 py-2 rounded-lg transition">Run
+                        Risk Audit</button>
+                </div>
+
+                <div id="risksLoading" class="hidden bg-white border border-slate-200 rounded-xl p-8 text-center">
+                    <div class="inline-flex gap-1.5 mb-2">
+                        <span class="w-2 h-2 rounded-full bg-rose-500 dot-1"></span>
+                        <span class="w-2 h-2 rounded-full bg-rose-500 dot-2"></span>
+                        <span class="w-2 h-2 rounded-full bg-rose-500 dot-3"></span>
+                    </div>
+                    <p class="text-xs font-medium text-slate-600">Auditing contract risks...</p>
+                </div>
+
+                <div id="risksResult" class="hidden space-y-3"></div>
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        lucide.createIcons();
+        let activeRightTab = "tasks";
+
+        document.getElementById("caseNumber").addEventListener("input", e => {
+            document.getElementById("questionInput").placeholder = `Ask a question about Case #${e.target.value || "..."}...`;
+        });
+
+        // Drag & Drop
+        const dropZone = document.getElementById("dropZone");
+        ["dragenter", "dragover"].forEach(evt => dropZone.addEventListener(evt, e => {
+            e.preventDefault();
+            dropZone.classList.add("border-indigo-400", "bg-indigo-500/10");
+        }));
+        ["dragleave", "drop"].forEach(evt => dropZone.addEventListener(evt, e => {
+            e.preventDefault();
+            dropZone.classList.remove("border-indigo-400", "bg-indigo-500/10");
+        }));
+        dropZone.addEventListener("drop", e => {
+            const files = e.dataTransfer.files;
+            if (files.length && files[0].name.endsWith(".pdf")) {
+                document.getElementById("pdfFile").files = files;
+                handleFileSelect(document.getElementById("pdfFile"));
+            }
+        });
+
+        function handleFileSelect(input) {
+            if (input.files && input.files[0]) {
+                document.getElementById("selectedFileName").textContent = input.files[0].name;
+                document.getElementById("selectedFileCard").classList.remove("hidden");
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function formatReply(text) {
+            let safe = escapeHtml(text);
+
+            // Render **bold**
+            safe = safe.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-slate-900">$1</strong>');
+
+            // Render [Page 1] or 【Page 1】 as inline badges
+            safe = safe.replace(/[\[\【](Page\s*\d+)[\]\】]/gi,
+                '<span class="inline-block text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded ml-1">$1</span>'
+            );
+
+            // Render bullet lists cleanly
+            const lines = safe.split('\n');
+            let html = '';
+            let inList = false;
+
+            for (let line of lines) {
+                const trimmed = line.trim();
+                if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+                    if (!inList) {
+                        html += '<ul class="list-disc pl-4 space-y-1.5 my-1.5">';
+                        inList = true;
+                    }
+                    html += `<li>${trimmed.slice(2)}</li>`;
+                } else {
+                    if (inList) {
+                        html += '</ul>';
+                        inList = false;
+                    }
+                    if (trimmed) html += `<p class="mb-1.5">${trimmed}</p>`;
+                }
+            }
+            if (inList) html += '</ul>';
+            return html;
+        }
+
+        function switchRightTab(tab) {
+            activeRightTab = tab;
+            document.getElementById("rview-tasks").classList.toggle("hidden", tab !== "tasks");
+            document.getElementById("rview-risks").classList.toggle("hidden", tab !== "risks");
+
+            const tBtn = document.getElementById("rtab-tasks");
+            const rBtn = document.getElementById("rtab-risks");
+            if (tab === "tasks") {
+                tBtn.className = "px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 transition shrink-0";
+                rBtn.className = "px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-transparent flex items-center gap-1 transition shrink-0";
+            } else {
+                rBtn.className = "px-2.5 py-1 rounded-md text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-1 transition shrink-0";
+                tBtn.className = "px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-transparent flex items-center gap-1 transition shrink-0";
+            }
+        }
+
+        function runActiveAnalysis() {
+            if (activeRightTab === "tasks") extractTasks();
+            else analyzeRisks();
+        }
+
+        function usePrompt(text) {
+            document.getElementById("questionInput").value = text;
+            askAI();
+        }
+
+        function clearChat() {
+            document.getElementById("chatMessages").innerHTML = "";
+        }
+
+        async function uploadPDF() {
+            const file = document.getElementById("pdfFile").files[0];
+            const caseNum = document.getElementById("caseNumber").value;
+            const status = document.getElementById("uploadStatus");
+            const btn = document.getElementById("uploadBtn");
+
+            if (!file) {
+                status.className = "text-[11px] rounded-md p-2 bg-amber-500/15 text-amber-300 border border-amber-500/20";
+                status.textContent = "Please select a PDF first.";
+                status.classList.remove("hidden");
+                return;
+            }
+
+            btn.disabled = true;
+            status.className = "text-[11px] rounded-md p-2 bg-slate-950 text-slate-300 border border-slate-800";
+            status.textContent = "Indexing chunks into ChromaDB...";
+            status.classList.remove("hidden");
+
+            try {
+                const formData = new FormData();
+                formData.append("file", file);
+                const res = await fetch(`/upload-document?case_number=${encodeURIComponent(caseNum)}`, { method: "POST", body: formData });
+                const data = await res.json();
+
+                if (data.error) {
+                    status.className = "text-[11px] rounded-md p-2 bg-rose-500/15 text-rose-300 border border-rose-500/20";
+                    status.textContent = `Error: ${data.error}`;
+                } else {
+                    status.className = "text-[11px] rounded-md p-2 bg-emerald-500/15 text-emerald-300 border border-emerald-500/20";
+                    status.textContent = `Indexed ${data.total_pages}p (${data.total_chunks_saved} chunks) → Case #${data.case_number}`;
+
+                    document.getElementById("noFilesMsg")?.remove();
+                    const li = document.createElement("li");
+                    li.className = "flex items-center justify-between bg-slate-950 border border-slate-800 rounded-md px-2 py-1.5";
+                    li.innerHTML = `<span class="truncate text-slate-300 pr-2">${escapeHtml(data.filename)}</span><span class="text-[10px] font-bold bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded shrink-0">#${data.case_number}</span>`;
+                    document.getElementById("indexedList").prepend(li);
+                }
+            } catch (err) {
+                status.className = "text-[11px] rounded-md p-2 bg-rose-500/15 text-rose-300 border border-rose-500/20";
+                status.textContent = "Connection error.";
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function askAI() {
+            const input = document.getElementById("questionInput");
+            const question = input.value.trim();
+            if (!question) return;
+
+            const chatBox = document.getElementById("chatMessages");
+            document.getElementById("chatWelcome")?.remove();
+
+            const caseNum = parseInt(document.getElementById("caseNumber").value) || 101;
+            const clientName = document.getElementById("clientName").value || "Client";
+
+            const userMsg = document.createElement("div");
+            userMsg.className = "flex justify-end";
+            userMsg.innerHTML = `
+                <div class="bg-slate-900 text-white rounded-xl rounded-tr-sm px-3.5 py-2.5 max-w-[85%] text-xs shadow-sm">
+                    <div class="text-[10px] text-slate-400 mb-0.5">Case #${caseNum} • ${escapeHtml(clientName)}</div>
+                    <p class="leading-relaxed">${escapeHtml(question)}</p>
+                </div>
+            `;
+            chatBox.appendChild(userMsg);
+            input.value = "";
+
+            const loadingId = "loading-" + Date.now();
+            const aiLoading = document.createElement("div");
+            aiLoading.id = loadingId;
+            aiLoading.className = "flex justify-start";
+            aiLoading.innerHTML = `
+                <div class="bg-white border border-slate-200 rounded-xl rounded-tl-sm px-3.5 py-3 shadow-sm flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 dot-1"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 dot-2"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 dot-3"></span>
+                </div>
+            `;
+            chatBox.appendChild(aiLoading);
+            chatBox.scrollTop = chatBox.scrollHeight;
+
+            try {
+                const res = await fetch("/ask", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ client_name: clientName, case_number: caseNum, question })
+                });
+                const data = await res.json();
+                document.getElementById(loadingId)?.remove();
+
+                const aiMsg = document.createElement("div");
+                aiMsg.className = "flex justify-start";
+
+                if (data.error) {
+                    aiMsg.innerHTML = `<div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3.5 py-2.5 text-xs">${escapeHtml(data.error)}</div>`;
+                } else {
+                    const sourcesBadges = (data.sources && data.sources.length)
+                        ? `<div class="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap gap-1">
+                            ${data.sources.map(s => `<span class="text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100 px-2 py-0.5 rounded-full">📄 ${escapeHtml(s)}</span>`).join("")}
+                           </div>`
+                        : "";
+
+                    aiMsg.innerHTML = `
+                        <div class="bg-white border border-slate-200 rounded-xl rounded-tl-sm px-4 py-3 max-w-[92%] text-xs text-slate-800 shadow-sm">
+                            <div class="text-[10px] font-bold text-indigo-600 uppercase tracking-wide mb-1.5">CaseLens AI</div>
+                            <div class="leading-relaxed space-y-1">${formatReply(data.ai_reply)}</div>
+                            ${sourcesBadges}
+                        </div>
+                    `;
+                }
+                chatBox.appendChild(aiMsg);
+                chatBox.scrollTop = chatBox.scrollHeight;
+            } catch (err) {
+                document.getElementById(loadingId)?.remove();
+            }
+        }
+
+        async function extractTasks() {
+            const file = document.getElementById("pdfFile").files[0];
+            if (!file) return alert("Please select a PDF file in the left sidebar first.");
+
+            document.getElementById("tasksEmpty").classList.add("hidden");
+            document.getElementById("tasksLoading").classList.remove("hidden");
+            document.getElementById("tasksResult").classList.add("hidden");
+
+            try {
+                const formData = new FormData();
+                formData.append("file", file);
+                const res = await fetch("/extract-tasks", { method: "POST", body: formData });
+                const data = await res.json();
+                document.getElementById("tasksLoading").classList.add("hidden");
+                const result = document.getElementById("tasksResult");
+                result.classList.remove("hidden");
+
+                const d = data.extracted_data || {};
+                const parties = (d.parties || []).length
+                    ? d.parties.map(p => `<span class="px-2 py-0.5 bg-slate-100 border border-slate-200 text-slate-700 rounded text-[11px] font-medium">${escapeHtml(p)}</span>`).join("")
+                    : `<span class="text-[11px] text-slate-400">None found</span>`;
+
+                const deadlines = (d.deadlines || []).length
+                    ? d.deadlines.map(dt => `<li class="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-md">📅 ${escapeHtml(dt)}</li>`).join("")
+                    : `<li class="text-[11px] text-slate-400">No deadlines detected.</li>`;
+
+                const actions = (d.action_items || []).length
+                    ? d.action_items.map(a => `<li class="flex items-start gap-2 text-xs text-slate-700 bg-slate-50 border border-slate-200/80 p-2.5 rounded-lg"><span class="text-emerald-600 font-bold">✓</span><span>${escapeHtml(a)}</span></li>`).join("")
+                    : `<li class="text-[11px] text-slate-400">No action items found.</li>`;
+
+                result.innerHTML = `
+                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Summary</h3>
+                        <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(d.summary || "No summary.")}</p>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Parties</h3>
+                        <div class="flex flex-wrap gap-1.5">${parties}</div>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Deadlines</h3>
+                        <ul class="space-y-1.5">${deadlines}</ul>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Action Items</h3>
+                        <ul class="space-y-1.5">${actions}</ul>
+                    </div>
+                    <details class="bg-slate-900 text-slate-300 rounded-lg p-3 text-[11px]">
+                        <summary class="cursor-pointer font-semibold">Raw JSON</summary>
+                        <pre class="mt-2 overflow-x-auto text-emerald-300">${escapeHtml(JSON.stringify(data, null, 2))}</pre>
+                    </details>
+                `;
+            } catch (err) {
+                document.getElementById("tasksLoading").classList.add("hidden");
+                alert("Task extraction failed.");
+            }
+        }
+
+        async function analyzeRisks() {
+            const file = document.getElementById("pdfFile").files[0];
+            if (!file) return alert("Please select a PDF file in the left sidebar first.");
+
+            document.getElementById("risksEmpty").classList.add("hidden");
+            document.getElementById("risksLoading").classList.remove("hidden");
+            document.getElementById("risksResult").classList.add("hidden");
+
+            try {
+                const formData = new FormData();
+                formData.append("file", file);
+                const res = await fetch("/analyze-risks", { method: "POST", body: formData });
+                const data = await res.json();
+                document.getElementById("risksLoading").classList.add("hidden");
+                const result = document.getElementById("risksResult");
+                result.classList.remove("hidden");
+
+                const r = data.risk_report || {};
+                const level = (r.risk_level || "Medium").toLowerCase();
+                const badge = level === "high"
+                    ? "bg-rose-100 text-rose-700 border-rose-200"
+                    : level === "low"
+                        ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                        : "bg-amber-100 text-amber-700 border-amber-200";
+
+                const redFlags = (r.red_flags || []).length
+                    ? r.red_flags.map(f => {
+                        const clause = typeof f === "string" ? "Risk Flag" : (f.clause || "Clause");
+                        const reason = typeof f === "string" ? f : (f.reason || "");
+                        return `<div class="bg-rose-50/70 border border-rose-200 rounded-lg p-2.5"><div class="text-[11px] font-bold text-rose-800">🚩 ${escapeHtml(clause)}</div><p class="text-[11px] text-slate-700 mt-0.5 leading-snug">${escapeHtml(reason)}</p></div>`;
+                    }).join("")
+                    : `<p class="text-[11px] text-slate-400">No red flags detected.</p>`;
+
+                const missing = (r.missing_clauses || []).length
+                    ? r.missing_clauses.map(m => `<li class="text-[11px] text-slate-700 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-md">⚠️ ${escapeHtml(m)}</li>`).join("")
+                    : `<li class="text-[11px] text-slate-400">No missing clauses detected.</li>`;
+
+                result.innerHTML = `
+                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Recommendation</h3>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${badge}">${escapeHtml(r.risk_level || "Unknown")} Risk</span>
+                        </div>
+                        <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(r.recommendation || "")}</p>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Red Flags</h3>
+                        <div class="space-y-2">${redFlags}</div>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Missing Clauses</h3>
+                        <ul class="space-y-1.5">${missing}</ul>
+                    </div>
+                    <details class="bg-slate-900 text-slate-300 rounded-lg p-3 text-[11px]">
+                        <summary class="cursor-pointer font-semibold">Raw JSON</summary>
+                        <pre class="mt-2 overflow-x-auto text-rose-300">${escapeHtml(JSON.stringify(data, null, 2))}</pre>
+                    </details>
+                `;
+            } catch (err) {
+                document.getElementById("risksLoading").classList.add("hidden");
+                alert("Risk audit failed.");
+            }
+        }
     </script>
 </body>
 
