@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CaseLens AI — Legal Intelligence Workspace</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         html,
@@ -292,7 +292,7 @@
     </div>
 
     <script>
-        lucide.createIcons();
+        window.lucide?.createIcons(); // page still works if the icon CDN is down
         let activeRightTab = "tasks";
 
         document.getElementById("caseNumber").addEventListener("input", e => {
@@ -331,6 +331,53 @@
                 .replace(/>/g, "&gt;")
                 .replace(/"/g, "&quot;");
         }
+
+        // fetch wrapper: returns JSON, or throws an Error with the API's message
+        async function apiFetch(url, options = {}) {
+            let res;
+            try {
+                res = await fetch(url, options);
+            } catch {
+                throw new Error("Cannot reach the server. Is it running?");
+            }
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const d = data.detail;
+                const msg = Array.isArray(d) ? d.map(e => e.msg).join("; ") : (d || `Request failed (${res.status})`);
+                throw new Error(msg);
+            }
+            return data;
+        }
+
+        function panelError(message) {
+            return `<div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3.5 py-2.5 text-xs">${escapeHtml(message)}</div>`;
+        }
+
+        function truncatedNote(data) {
+            return data.truncated
+                ? `<div class="text-[11px] bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2">Long document: only the first part was analysed.</div>`
+                : "";
+        }
+
+        function addIndexedFile(doc) {
+            document.getElementById("noFilesMsg")?.remove();
+            const list = document.getElementById("indexedList");
+            const key = `${doc.case_number}::${doc.filename}`;
+            list.querySelector(`[data-key="${CSS.escape(key)}"]`)?.remove();
+            const li = document.createElement("li");
+            li.dataset.key = key;
+            li.className = "flex items-center justify-between bg-slate-950 border border-slate-800 rounded-md px-2 py-1.5";
+            li.innerHTML = `<span class="truncate text-slate-300 pr-2" title="${escapeHtml(doc.filename)}">${escapeHtml(doc.filename)}</span><span class="text-[10px] font-bold bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded shrink-0">#${doc.case_number}</span>`;
+            list.prepend(li);
+        }
+
+        async function loadIndexedFiles() {
+            try {
+                const docs = await apiFetch("/documents");
+                docs.forEach(addIndexedFile);
+            } catch { /* sidebar list is optional */ }
+        }
+        loadIndexedFiles();
 
         function formatReply(text) {
             let safe = escapeHtml(text);
@@ -419,25 +466,13 @@
             try {
                 const formData = new FormData();
                 formData.append("file", file);
-                const res = await fetch(`/upload-document?case_number=${encodeURIComponent(caseNum)}`, { method: "POST", body: formData });
-                const data = await res.json();
-
-                if (data.error) {
-                    status.className = "text-[11px] rounded-md p-2 bg-rose-500/15 text-rose-300 border border-rose-500/20";
-                    status.textContent = `Error: ${data.error}`;
-                } else {
-                    status.className = "text-[11px] rounded-md p-2 bg-emerald-500/15 text-emerald-300 border border-emerald-500/20";
-                    status.textContent = `Indexed ${data.total_pages}p (${data.total_chunks_saved} chunks) → Case #${data.case_number}`;
-
-                    document.getElementById("noFilesMsg")?.remove();
-                    const li = document.createElement("li");
-                    li.className = "flex items-center justify-between bg-slate-950 border border-slate-800 rounded-md px-2 py-1.5";
-                    li.innerHTML = `<span class="truncate text-slate-300 pr-2">${escapeHtml(data.filename)}</span><span class="text-[10px] font-bold bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded shrink-0">#${data.case_number}</span>`;
-                    document.getElementById("indexedList").prepend(li);
-                }
+                const data = await apiFetch(`/upload-document?case_number=${encodeURIComponent(caseNum)}`, { method: "POST", body: formData });
+                status.className = "text-[11px] rounded-md p-2 bg-emerald-500/15 text-emerald-300 border border-emerald-500/20";
+                status.textContent = `Indexed ${data.total_pages}p (${data.total_chunks_saved} chunks) → Case #${data.case_number}`;
+                addIndexedFile(data);
             } catch (err) {
                 status.className = "text-[11px] rounded-md p-2 bg-rose-500/15 text-rose-300 border border-rose-500/20";
-                status.textContent = "Connection error.";
+                status.textContent = `Error: ${err.message}`;
             } finally {
                 btn.disabled = false;
             }
@@ -480,44 +515,52 @@
             chatBox.scrollTop = chatBox.scrollHeight;
 
             try {
-                const res = await fetch("/ask", {
+                const data = await apiFetch("/ask", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ client_name: clientName, case_number: caseNum, question })
                 });
-                const data = await res.json();
                 document.getElementById(loadingId)?.remove();
 
                 const aiMsg = document.createElement("div");
                 aiMsg.className = "flex justify-start";
+                const sourcesBadges = data.sources.length
+                    ? `<div class="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap gap-1">
+                        ${data.sources.map(s => `<span class="text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100 px-2 py-0.5 rounded-full">📄 ${escapeHtml(s.filename)} · p.${s.page}</span>`).join("")}
+                       </div>`
+                    : "";
+                const abstained = !data.answered
+                    ? `<div class="mt-2 text-[10px] font-semibold text-amber-700">Not in the indexed documents, so no answer was guessed.</div>`
+                    : "";
 
-                if (data.error) {
-                    aiMsg.innerHTML = `<div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3.5 py-2.5 text-xs">${escapeHtml(data.error)}</div>`;
-                } else {
-                    const sourcesBadges = (data.sources && data.sources.length)
-                        ? `<div class="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap gap-1">
-                            ${data.sources.map(s => `<span class="text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100 px-2 py-0.5 rounded-full">📄 ${escapeHtml(s)}</span>`).join("")}
-                           </div>`
-                        : "";
-
-                    aiMsg.innerHTML = `
-                        <div class="bg-white border border-slate-200 rounded-xl rounded-tl-sm px-4 py-3 max-w-[92%] text-xs text-slate-800 shadow-sm">
-                            <div class="text-[10px] font-bold text-indigo-600 uppercase tracking-wide mb-1.5">CaseLens AI</div>
-                            <div class="leading-relaxed space-y-1">${formatReply(data.ai_reply)}</div>
-                            ${sourcesBadges}
-                        </div>
-                    `;
-                }
+                aiMsg.innerHTML = `
+                    <div class="bg-white border border-slate-200 rounded-xl rounded-tl-sm px-4 py-3 max-w-[92%] text-xs text-slate-800 shadow-sm">
+                        <div class="text-[10px] font-bold text-indigo-600 uppercase tracking-wide mb-1.5">CaseLens AI</div>
+                        <div class="leading-relaxed space-y-1">${formatReply(data.answer)}</div>
+                        ${abstained}
+                        ${sourcesBadges}
+                    </div>
+                `;
                 chatBox.appendChild(aiMsg);
-                chatBox.scrollTop = chatBox.scrollHeight;
             } catch (err) {
                 document.getElementById(loadingId)?.remove();
+                const errMsg = document.createElement("div");
+                errMsg.className = "flex justify-start";
+                errMsg.innerHTML = panelError(err.message);
+                chatBox.appendChild(errMsg);
+            } finally {
+                chatBox.scrollTop = chatBox.scrollHeight;
             }
         }
 
         async function extractTasks() {
             const file = document.getElementById("pdfFile").files[0];
-            if (!file) return alert("Please select a PDF file in the left sidebar first.");
+            const result = document.getElementById("tasksResult");
+            if (!file) {
+                result.innerHTML = panelError("Select a PDF in the left sidebar first.");
+                result.classList.remove("hidden");
+                return;
+            }
 
             document.getElementById("tasksEmpty").classList.add("hidden");
             document.getElementById("tasksLoading").classList.remove("hidden");
@@ -526,10 +569,8 @@
             try {
                 const formData = new FormData();
                 formData.append("file", file);
-                const res = await fetch("/extract-tasks", { method: "POST", body: formData });
-                const data = await res.json();
+                const data = await apiFetch("/extract-tasks", { method: "POST", body: formData });
                 document.getElementById("tasksLoading").classList.add("hidden");
-                const result = document.getElementById("tasksResult");
                 result.classList.remove("hidden");
 
                 const d = data.extracted_data || {};
@@ -546,6 +587,7 @@
                     : `<li class="text-[11px] text-slate-400">No action items found.</li>`;
 
                 result.innerHTML = `
+                    ${truncatedNote(data)}
                     <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
                         <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Summary</h3>
                         <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(d.summary || "No summary.")}</p>
@@ -569,13 +611,19 @@
                 `;
             } catch (err) {
                 document.getElementById("tasksLoading").classList.add("hidden");
-                alert("Task extraction failed.");
+                result.innerHTML = panelError(`Task extraction failed: ${err.message}`);
+                result.classList.remove("hidden");
             }
         }
 
         async function analyzeRisks() {
             const file = document.getElementById("pdfFile").files[0];
-            if (!file) return alert("Please select a PDF file in the left sidebar first.");
+            const result = document.getElementById("risksResult");
+            if (!file) {
+                result.innerHTML = panelError("Select a PDF in the left sidebar first.");
+                result.classList.remove("hidden");
+                return;
+            }
 
             document.getElementById("risksEmpty").classList.add("hidden");
             document.getElementById("risksLoading").classList.remove("hidden");
@@ -584,10 +632,8 @@
             try {
                 const formData = new FormData();
                 formData.append("file", file);
-                const res = await fetch("/analyze-risks", { method: "POST", body: formData });
-                const data = await res.json();
+                const data = await apiFetch("/analyze-risks", { method: "POST", body: formData });
                 document.getElementById("risksLoading").classList.add("hidden");
-                const result = document.getElementById("risksResult");
                 result.classList.remove("hidden");
 
                 const r = data.risk_report || {};
@@ -611,6 +657,7 @@
                     : `<li class="text-[11px] text-slate-400">No missing clauses detected.</li>`;
 
                 result.innerHTML = `
+                    ${truncatedNote(data)}
                     <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
                         <div class="flex items-center justify-between mb-1.5">
                             <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Recommendation</h3>
@@ -633,7 +680,8 @@
                 `;
             } catch (err) {
                 document.getElementById("risksLoading").classList.add("hidden");
-                alert("Risk audit failed.");
+                result.innerHTML = panelError(`Risk audit failed: ${err.message}`);
+                result.classList.remove("hidden");
             }
         }
     </script>
