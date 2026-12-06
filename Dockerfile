@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY static ./static
+COPY samples ./samples
 
 ENV CHROMA_PATH=/data/chroma_db
 VOLUME ["/data"]

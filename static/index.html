@@ -4,686 +4,593 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CaseLens AI — Legal Intelligence Workspace</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <title>CaseLens AI</title>
+    <meta name="description" content="AI legal assistant that answers only from your documents and always shows the page it used.">
+    <script src="https://cdn.tailwindcss.com/3.4.16"></script>
     <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        html,
-        body {
-            font-family: 'Inter', sans-serif;
-            width: 100%;
-            max-width: 100%;
-            overflow: hidden;
-            overscroll-behavior: none;
+        body { font-family: 'Inter', system-ui, sans-serif; background: #f1f5f9; }
+        .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+        .thin-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        .dark-scroll::-webkit-scrollbar-thumb { background: #334155; }
+        @keyframes pulse-dot { 0%, 80%, 100% { opacity: .3; transform: scale(.8) } 40% { opacity: 1; transform: scale(1) } }
+        .dot { animation: pulse-dot 1.4s infinite; }
+        .dot:nth-child(2) { animation-delay: .2s; }
+        .dot:nth-child(3) { animation-delay: .4s; }
+        .tool-btn[aria-selected="true"] { background: #eef2ff; border-color: #a5b4fc; color: #3730a3; }
+        .doc-item[aria-selected="true"] { border-color: #6366f1; background: rgba(99, 102, 241, .15); }
+
+        @media print {
+            body { background: #fff; overflow: visible !important; height: auto !important; }
+            body * { visibility: hidden; }
+            #report, #report * { visibility: visible; }
+            #report { position: absolute; inset: 0 auto auto 0; width: 100%; padding: 24px; }
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
         }
-
-        .scrollbar-thin::-webkit-scrollbar {
-            width: 5px;
-            height: 5px;
-        }
-
-        .scrollbar-thin::-webkit-scrollbar-track {
-            background: transparent;
-        }
-
-        .scrollbar-thin::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 9999px;
-        }
-
-        .dark-scroll::-webkit-scrollbar-thumb {
-            background: #334155;
-        }
-
-        @keyframes pulse-dot {
-
-            0%,
-            80%,
-            100% {
-                opacity: 0.3;
-                transform: scale(0.8);
-            }
-
-            40% {
-                opacity: 1;
-                transform: scale(1);
-            }
-        }
-
-        .dot-1 {
-            animation: pulse-dot 1.4s infinite 0s;
-        }
-
-        .dot-2 {
-            animation: pulse-dot 1.4s infinite 0.2s;
-        }
-
-        .dot-3 {
-            animation: pulse-dot 1.4s infinite 0.4s;
-        }
+        .print-only { display: none; }
     </style>
 </head>
 
-<body class="bg-slate-100 text-slate-900 h-screen w-full overflow-hidden flex flex-col">
+<body class="text-slate-900 min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
 
-    <!-- TOP BAR (Slim & Dense) -->
-    <header
-        class="h-12 bg-slate-950 text-white px-4 flex items-center justify-between border-b border-slate-800 shrink-0">
-        <div class="flex items-center gap-3 min-w-0">
-            <div class="flex items-center gap-2 shrink-0">
-                <div class="w-7 h-7 rounded-md bg-indigo-600 flex items-center justify-center">
-                    <i data-lucide="scale" class="w-4 h-4 text-white"></i>
-                </div>
-                <span class="font-bold text-sm tracking-tight">CaseLens AI</span>
+    <!-- ===== HEADER ===== -->
+    <header class="bg-slate-950 text-white px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
+                <i data-lucide="scale" class="w-4 h-4"></i>
             </div>
-            <span class="text-slate-700 hidden sm:inline">|</span>
-            <span class="text-xs text-slate-400 hidden md:inline truncate">Zero-Hallucination Legal RAG & Contract
-                Intelligence</span>
+            <div class="min-w-0">
+                <div class="font-bold text-sm leading-tight">CaseLens AI</div>
+                <div class="text-[11px] text-slate-400 truncate">Answers only from your documents, always with the page number</div>
+            </div>
         </div>
-
-        <div class="flex items-center gap-3 text-xs shrink-0">
-            <span
-                class="flex items-center gap-1.5 text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-full font-medium">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                ChromaDB Active
-            </span>
-            <a href="/docs" target="_blank"
-                class="text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-md flex items-center gap-1 transition">
-                <span>API Docs</span>
-                <i data-lucide="external-link" class="w-3 h-3"></i>
+        <div class="flex items-center gap-2 text-xs shrink-0">
+            <button onclick="toggleHelp(true)" class="bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md flex items-center gap-1.5">
+                <i data-lucide="circle-help" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">How it works</span>
+            </button>
+            <a href="/docs" target="_blank" rel="noopener" class="hidden sm:flex bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md items-center gap-1.5">
+                <i data-lucide="code-2" class="w-3.5 h-3.5"></i>API
             </a>
         </div>
     </header>
 
-    <!-- 3-COLUMN WORKSPACE -->
-    <div class="flex-1 flex min-h-0 w-full overflow-hidden">
+    <div id="keyBanner" class="hidden bg-amber-100 text-amber-900 text-xs px-4 py-2 border-b border-amber-200">
+        The AI key is not configured on this server, so questions and analysis will not work yet.
+    </div>
 
-        <!-- COLUMN 1: LEFT SIDEBAR (Case & Document Controls) -->
-        <aside
-            class="w-60 bg-slate-900 text-slate-200 flex flex-col border-r border-slate-800 shrink-0 overflow-y-auto scrollbar-thin dark-scroll">
-            <div class="p-4 space-y-4">
-                <!-- Case Inputs -->
-                <div class="space-y-2.5">
-                    <h2 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Case Context</h2>
+    <!-- ===== WORKSPACE ===== -->
+    <div class="flex-1 flex flex-col lg:flex-row min-h-0">
+
+        <!-- ===== LEFT: CASE & DOCUMENTS ===== -->
+        <aside class="lg:w-72 bg-slate-900 text-slate-200 shrink-0 lg:overflow-y-auto thin-scroll dark-scroll">
+            <div class="p-4 space-y-5">
+
+                <section>
+                    <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">1 · Case</h2>
                     <div class="grid grid-cols-3 gap-2">
-                        <div class="col-span-1">
-                            <label class="block text-[11px] text-slate-400 mb-1">Case #</label>
-                            <input id="caseNumber" type="number" value="101"
-                                class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                        </div>
-                        <div class="col-span-2">
-                            <label class="block text-[11px] text-slate-400 mb-1">Client</label>
-                            <input id="clientName" type="text" value="John Doe"
-                                class="w-full bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-                        </div>
+                        <label class="block">
+                            <span class="block text-[11px] text-slate-400 mb-1">Case no.</span>
+                            <input id="caseNumber" type="number" min="1" value="1"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1.5 text-sm text-white focus:outline-none focus:border-indigo-400">
+                        </label>
+                        <label class="block col-span-2">
+                            <span class="block text-[11px] text-slate-400 mb-1">Client name</span>
+                            <input id="clientName" type="text" value="Nila Textiles Ltd"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1.5 text-sm text-white focus:outline-none focus:border-indigo-400">
+                        </label>
                     </div>
-                </div>
+                    <p class="text-[11px] text-slate-500 mt-1.5">Each case keeps its own documents. Answers never mix cases.</p>
+                </section>
 
-                <!-- Upload Box -->
-                <div class="space-y-2.5 pt-2 border-t border-slate-800">
-                    <h2 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Document Upload</h2>
+                <section>
+                    <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">2 · Add documents</h2>
                     <label id="dropZone" for="pdfFile"
-                        class="flex flex-col items-center justify-center border border-dashed border-slate-700 hover:border-indigo-400 bg-slate-950/60 rounded-lg p-4 cursor-pointer transition text-center">
-                        <i data-lucide="upload-cloud" class="w-5 h-5 text-indigo-400 mb-1.5"></i>
-                        <p class="text-xs font-medium text-slate-200">Drop PDF or Click</p>
-                        <p class="text-[10px] text-slate-500 mt-0.5">Max 10MB • PDF only</p>
-                        <input id="pdfFile" type="file" accept=".pdf" class="hidden" onchange="handleFileSelect(this)">
+                        class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-indigo-400 bg-slate-950/60 rounded-lg p-4 cursor-pointer transition text-center">
+                        <i data-lucide="upload-cloud" class="w-6 h-6 text-indigo-400 mb-1.5"></i>
+                        <span class="text-sm font-medium">Drop PDFs here or click</span>
+                        <span class="text-[11px] text-slate-500 mt-0.5">Text PDFs, up to 20 MB each</span>
+                        <input id="pdfFile" type="file" accept=".pdf,application/pdf" multiple class="hidden">
                     </label>
-
-                    <div id="selectedFileCard"
-                        class="hidden bg-slate-950 border border-slate-800 rounded-md px-2.5 py-2 flex items-center gap-2">
-                        <i data-lucide="file-text" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
-                        <span id="selectedFileName" class="text-[11px] text-slate-200 truncate flex-1"></span>
-                    </div>
-
-                    <button id="uploadBtn" onclick="uploadPDF()"
-                        class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold py-2 px-3 rounded-md flex items-center justify-center gap-1.5 transition">
-                        <i data-lucide="database" class="w-3.5 h-3.5"></i>
-                        <span>Index to Case</span>
+                    <div id="uploadStatus" class="hidden text-xs rounded-md p-2 mt-2 leading-snug"></div>
+                    <button id="sampleBtn" onclick="loadSample()"
+                        class="mt-2 w-full border border-slate-700 hover:border-indigo-400 hover:bg-slate-800 text-xs font-medium py-2 rounded-md flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="file-plus-2" class="w-3.5 h-3.5 text-indigo-300"></i>
+                        No PDF? Try a sample contract
                     </button>
+                    <a href="/sample.pdf" target="_blank" class="block text-center text-[11px] text-slate-500 hover:text-slate-300 mt-1 underline">View the sample PDF</a>
+                </section>
 
-                    <div id="uploadStatus" class="hidden text-[11px] rounded-md p-2 leading-snug"></div>
-                </div>
-
-                <!-- Indexed Files -->
-                <div class="pt-2 border-t border-slate-800">
-                    <h2 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Indexed Files</h2>
-                    <ul id="indexedList" class="space-y-1.5 text-[11px]">
-                        <li id="noFilesMsg" class="text-slate-500 italic">No documents indexed yet.</li>
-                    </ul>
-                </div>
+                <section>
+                    <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Documents in this case</h2>
+                    <ul id="docList" class="space-y-1.5"></ul>
+                    <p class="text-[11px] text-slate-500 mt-2">Click a document to select it for the Document tools.</p>
+                </section>
             </div>
         </aside>
 
-        <!-- COLUMN 2: CENTER RAG CHAT (Flexible Main Area) -->
-        <main class="flex-1 flex flex-col min-w-0 bg-white border-r border-slate-200">
-            <!-- Sub-header -->
-            <div class="h-11 px-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70 shrink-0">
+        <!-- ===== CENTER: ASK ===== -->
+        <main class="flex-1 flex flex-col min-w-0 min-h-[70vh] lg:min-h-0 bg-white">
+            <div class="px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50 shrink-0">
                 <div class="flex items-center gap-2">
-                    <i data-lucide="message-square" class="w-4 h-4 text-indigo-600"></i>
-                    <h2 class="text-xs font-bold text-slate-800">Case Assistant (RAG)</h2>
+                    <i data-lucide="message-square-text" class="w-4 h-4 text-indigo-600"></i>
+                    <h2 class="text-sm font-bold">Ask about this case</h2>
                 </div>
-                <button onclick="clearChat()"
-                    class="text-[11px] text-slate-500 hover:text-slate-800 flex items-center gap-1">
-                    <i data-lucide="trash-2" class="w-3 h-3"></i>
-                    Clear
-                </button>
-            </div>
-
-            <!-- Messages Area -->
-            <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin bg-slate-50/40">
-                <div id="chatWelcome" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-                    <div class="flex items-center gap-2 mb-1.5">
-                        <span class="w-6 h-6 rounded-md bg-indigo-100 text-indigo-600 flex items-center justify-center">
-                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                        </span>
-                        <h3 class="text-xs font-bold text-slate-800">Ready to analyze your case</h3>
-                    </div>
-                    <p class="text-xs text-slate-600 leading-relaxed">
-                        Upload and index a PDF from the left sidebar, then ask any question below. Answers are strictly
-                        cited with exact page numbers—no hallucinations.
-                    </p>
+                <div class="flex items-center gap-2 text-xs">
+                    <label for="scope" class="text-slate-500">Search in</label>
+                    <select id="scope" class="border border-slate-300 rounded-md px-2 py-1 bg-white max-w-[180px]">
+                        <option value="">All documents</option>
+                    </select>
+                    <button onclick="clearChat()" class="text-slate-500 hover:text-slate-900 flex items-center gap-1 ml-1" title="Clear conversation">
+                        <i data-lucide="eraser" class="w-3.5 h-3.5"></i>Clear
+                    </button>
                 </div>
             </div>
 
-            <!-- Quick Prompt Chips + Input -->
+            <div id="chat" class="flex-1 overflow-y-auto p-4 space-y-4 thin-scroll bg-slate-50/50">
+                <div id="welcome" class="max-w-2xl mx-auto bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                    <h3 class="font-bold text-slate-900 mb-1">Get started in 3 steps</h3>
+                    <p class="text-sm text-slate-600 mb-4">CaseLens reads your case documents and answers questions about them. It never guesses: every answer shows the page it came from, and if the answer is not in your documents, it says so.</p>
+                    <ol class="space-y-2.5 text-sm">
+                        <li class="flex gap-3"><span id="step1" class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0">1</span><span><b>Add a PDF</b> under "Add documents", or click <i>Try a sample contract</i>.</span></li>
+                        <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0">2</span><span><b>Ask a question</b> below in plain words, for example "When can the landlord end the lease?"</span></li>
+                        <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0">3</span><span><b>Use the Document tools</b> for a client-friendly summary, deadlines, a timeline or a risk review.</span></li>
+                    </ol>
+                </div>
+            </div>
+
             <div class="p-3 bg-white border-t border-slate-200 space-y-2 shrink-0">
-                <div class="flex flex-wrap gap-1.5">
-                    <button onclick="usePrompt('What is the main purpose of this document?')"
-                        class="text-[11px] bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full border border-slate-200 transition">📄
-                        Overview</button>
-                    <button onclick="usePrompt('Who are the key parties mentioned?')"
-                        class="text-[11px] bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full border border-slate-200 transition">👥
-                        Parties</button>
-                    <button onclick="usePrompt('List all key obligations and rules.')"
-                        class="text-[11px] bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full border border-slate-200 transition">⚖️
-                        Obligations</button>
-                    <button onclick="usePrompt('Are there any deadlines or penalties?')"
-                        class="text-[11px] bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full border border-slate-200 transition">⏰
-                        Deadlines</button>
-                </div>
-                <form onsubmit="event.preventDefault(); askAI();" class="flex gap-2">
-                    <input id="questionInput" type="text" placeholder="Ask a question about Case #101..."
-                        class="flex-1 min-w-0 bg-slate-50 border border-slate-300 focus:bg-white focus:border-indigo-500 rounded-lg px-3.5 py-2 text-xs focus:outline-none transition">
-                    <button type="submit"
-                        class="bg-slate-900 hover:bg-indigo-600 text-white px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shrink-0">
-                        <span>Ask</span>
-                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                <div id="chips" class="flex flex-wrap gap-1.5"></div>
+                <form id="askForm" class="flex gap-2">
+                    <input id="question" type="text" autocomplete="off" maxlength="2000"
+                        placeholder="Type your question about this case..."
+                        class="flex-1 min-w-0 bg-slate-50 border border-slate-300 focus:bg-white focus:border-indigo-500 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none">
+                    <button id="askBtn" type="submit"
+                        class="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-4 rounded-lg text-sm font-semibold flex items-center gap-1.5 shrink-0">
+                        Ask<i data-lucide="send" class="w-4 h-4"></i>
                     </button>
                 </form>
             </div>
         </main>
 
-        <!-- COLUMN 3: RIGHT INTELLIGENCE PANEL (Tasks & Risk Audit) -->
-        <section class="w-72 lg:w-80 xl:w-96 bg-slate-50 flex flex-col shrink-0 min-h-0">
-            <!-- Panel Header with Tabs -->
-            <div class="h-11 px-3 border-b border-slate-200 bg-white flex items-center justify-between shrink-0 gap-2">
-                <div class="flex items-center gap-1 min-w-0">
-                    <button onclick="switchRightTab('tasks')" id="rtab-tasks"
-                        class="px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 transition shrink-0">
-                        <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
-                        Tasks
-                    </button>
-                    <button onclick="switchRightTab('risks')" id="rtab-risks"
-                        class="px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-transparent flex items-center gap-1 transition shrink-0">
-                        <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
-                        Risks
-                    </button>
-                </div>
-                <button onclick="runActiveAnalysis()" id="runAnalysisBtn"
-                    class="bg-slate-900 hover:bg-indigo-600 text-white text-[11px] font-semibold px-2.5 py-1 rounded-md flex items-center gap-1 transition shrink-0">
-                    <i data-lucide="zap" class="w-3 h-3"></i>
-                    <span>Run</span>
+        <!-- ===== RIGHT: DOCUMENT TOOLS ===== -->
+        <section class="lg:w-[400px] bg-slate-50 border-l border-slate-200 flex flex-col shrink-0 lg:min-h-0">
+            <div class="px-4 py-2.5 border-b border-slate-200 bg-white shrink-0">
+                <h2 class="text-sm font-bold flex items-center gap-2"><i data-lucide="briefcase" class="w-4 h-4 text-indigo-600"></i>Document tools</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Selected: <span id="activeDocName" class="font-semibold text-slate-800">none</span></p>
+            </div>
+
+            <div class="p-3 grid grid-cols-2 gap-2 shrink-0" role="tablist">
+                <button class="tool-btn border border-slate-200 bg-white rounded-lg p-2.5 text-left hover:border-indigo-300" data-tool="brief" role="tab">
+                    <div class="text-xs font-bold flex items-center gap-1.5"><i data-lucide="user-round" class="w-3.5 h-3.5"></i>Client brief</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Explain it in plain English</div>
+                </button>
+                <button class="tool-btn border border-slate-200 bg-white rounded-lg p-2.5 text-left hover:border-indigo-300" data-tool="tasks" role="tab">
+                    <div class="text-xs font-bold flex items-center gap-1.5"><i data-lucide="list-checks" class="w-3.5 h-3.5"></i>Tasks</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Parties, duties, deadlines</div>
+                </button>
+                <button class="tool-btn border border-slate-200 bg-white rounded-lg p-2.5 text-left hover:border-indigo-300" data-tool="timeline" role="tab">
+                    <div class="text-xs font-bold flex items-center gap-1.5"><i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>Timeline</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Every date, in order</div>
+                </button>
+                <button class="tool-btn border border-slate-200 bg-white rounded-lg p-2.5 text-left hover:border-indigo-300" data-tool="risks" role="tab">
+                    <div class="text-xs font-bold flex items-center gap-1.5"><i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>Risk review</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Red flags, missing clauses</div>
                 </button>
             </div>
 
-            <!-- RIGHT TAB 1: TASKS -->
-            <div id="rview-tasks" class="flex-1 overflow-y-auto p-4 space-y-3 scrollbar-thin">
-                <div id="tasksEmpty"
-                    class="bg-white border border-dashed border-slate-300 rounded-xl p-5 text-center mt-4">
-                    <i data-lucide="clipboard-list" class="w-7 h-7 text-emerald-500 mx-auto mb-2"></i>
-                    <h3 class="text-xs font-bold text-slate-800">Task & Deadline Extractor</h3>
-                    <p class="text-[11px] text-slate-500 mt-1 mb-3">Select a PDF on the left and extract parties,
-                        deadlines, and action items in structured JSON.</p>
-                    <button onclick="extractTasks()"
-                        class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2 rounded-lg transition">Extract
-                        Tasks Now</button>
-                </div>
-
-                <div id="tasksLoading" class="hidden bg-white border border-slate-200 rounded-xl p-8 text-center">
-                    <div class="inline-flex gap-1.5 mb-2">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 dot-1"></span>
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 dot-2"></span>
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 dot-3"></span>
-                    </div>
-                    <p class="text-xs font-medium text-slate-600">Extracting structured tasks...</p>
-                </div>
-
-                <div id="tasksResult" class="hidden space-y-3"></div>
+            <div class="px-3 pb-2 flex gap-2 shrink-0">
+                <button id="runBtn" onclick="runTool()" class="flex-1 bg-slate-900 hover:bg-indigo-600 disabled:opacity-40 text-white text-sm font-semibold py-2 rounded-lg flex items-center justify-center gap-1.5">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i><span id="runLabel">Run</span>
+                </button>
+                <button id="printBtn" onclick="window.print()" disabled title="Print or save as PDF"
+                    class="border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 text-sm px-3 rounded-lg flex items-center gap-1.5">
+                    <i data-lucide="printer" class="w-4 h-4"></i>Print
+                </button>
             </div>
 
-            <!-- RIGHT TAB 2: RISKS -->
-            <div id="rview-risks" class="hidden flex-1 overflow-y-auto p-4 space-y-3 scrollbar-thin">
-                <div id="risksEmpty"
-                    class="bg-white border border-dashed border-slate-300 rounded-xl p-5 text-center mt-4">
-                    <i data-lucide="shield-alert" class="w-7 h-7 text-rose-500 mx-auto mb-2"></i>
-                    <h3 class="text-xs font-bold text-slate-800">Contract Risk Analyzer</h3>
-                    <p class="text-[11px] text-slate-500 mt-1 mb-3">Scan the selected PDF for red flags, missing
-                        clauses, and legal exposure.</p>
-                    <button onclick="analyzeRisks()"
-                        class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-4 py-2 rounded-lg transition">Run
-                        Risk Audit</button>
+            <div id="report" class="flex-1 overflow-y-auto px-3 pb-4 space-y-3 thin-scroll">
+                <div id="toolHint" class="border border-dashed border-slate-300 rounded-xl p-5 text-center text-sm text-slate-500 bg-white">
+                    Select a document, choose a tool, then press <b>Run</b>.
                 </div>
-
-                <div id="risksLoading" class="hidden bg-white border border-slate-200 rounded-xl p-8 text-center">
-                    <div class="inline-flex gap-1.5 mb-2">
-                        <span class="w-2 h-2 rounded-full bg-rose-500 dot-1"></span>
-                        <span class="w-2 h-2 rounded-full bg-rose-500 dot-2"></span>
-                        <span class="w-2 h-2 rounded-full bg-rose-500 dot-3"></span>
-                    </div>
-                    <p class="text-xs font-medium text-slate-600">Auditing contract risks...</p>
-                </div>
-
-                <div id="risksResult" class="hidden space-y-3"></div>
             </div>
         </section>
-
     </div>
 
+    <!-- ===== HOW IT WORKS ===== -->
+    <div id="help" class="hidden fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-4" onclick="if (event.target === this) toggleHelp(false)">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-start justify-between mb-3">
+                <h3 class="text-lg font-bold">How CaseLens works</h3>
+                <button onclick="toggleHelp(false)" class="text-slate-400 hover:text-slate-900" aria-label="Close"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <ol class="space-y-3 text-sm text-slate-700 list-decimal pl-5">
+                <li><b>Reading.</b> Your PDF is split into small overlapping pieces, each tagged with its case and page number.</li>
+                <li><b>Finding.</b> When you ask, CaseLens finds the pieces closest in meaning to your question, only inside the current case.</li>
+                <li><b>Answering.</b> The AI may use only those pieces and must cite the page. If they don't contain the answer, it replies "not found" instead of guessing.</li>
+                <li><b>Checking.</b> Open "Sources" under any answer to read the exact text that was used.</li>
+            </ol>
+            <p class="text-xs text-slate-500 mt-4">CaseLens supports legal work; it does not replace a lawyer's judgement. Scanned (image-only) PDFs are not supported yet.</p>
+        </div>
+    </div>
+
+    <!-- ===== TOAST ===== -->
+    <div id="toast" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[calc(100%-2rem)] text-sm rounded-lg px-4 py-3 shadow-lg"></div>
+
     <script>
-        window.lucide?.createIcons(); // page still works if the icon CDN is down
-        let activeRightTab = "tasks";
+        // ---------------- state ----------------
+        const state = {
+            docs: [],          // documents in the current case
+            activeDoc: null,   // filename selected for the tools
+            tool: "brief",
+            results: {},       // cache: "case|file|tool" -> data
+        };
 
-        document.getElementById("caseNumber").addEventListener("input", e => {
-            document.getElementById("questionInput").placeholder = `Ask a question about Case #${e.target.value || "..."}...`;
-        });
+        const TOOLS = {
+            brief: { label: "Client brief", endpoint: "/analyze/brief", wait: "Writing a plain-English brief..." },
+            tasks: { label: "Tasks", endpoint: "/analyze/tasks", wait: "Finding parties, duties and deadlines..." },
+            timeline: { label: "Timeline", endpoint: "/analyze/timeline", wait: "Building the timeline..." },
+            risks: { label: "Risk review", endpoint: "/analyze/risks", wait: "Reviewing the contract for risks..." },
+        };
 
-        // Drag & Drop
-        const dropZone = document.getElementById("dropZone");
-        ["dragenter", "dragover"].forEach(evt => dropZone.addEventListener(evt, e => {
-            e.preventDefault();
-            dropZone.classList.add("border-indigo-400", "bg-indigo-500/10");
-        }));
-        ["dragleave", "drop"].forEach(evt => dropZone.addEventListener(evt, e => {
-            e.preventDefault();
-            dropZone.classList.remove("border-indigo-400", "bg-indigo-500/10");
-        }));
-        dropZone.addEventListener("drop", e => {
-            const files = e.dataTransfer.files;
-            if (files.length && files[0].name.endsWith(".pdf")) {
-                document.getElementById("pdfFile").files = files;
-                handleFileSelect(document.getElementById("pdfFile"));
-            }
-        });
+        const CHIPS = [
+            ["Overview", "What is this document about, in simple words?"],
+            ["Parties", "Who are the parties and what are their roles?"],
+            ["Payments", "What payments are due, how much and when?"],
+            ["Ending it", "How can each party end the agreement, and what notice is needed?"],
+            ["Penalties", "Are there any penalties, late fees or termination fees?"],
+        ];
 
-        function handleFileSelect(input) {
-            if (input.files && input.files[0]) {
-                document.getElementById("selectedFileName").textContent = input.files[0].name;
-                document.getElementById("selectedFileCard").classList.remove("hidden");
-            }
-        }
+        const $ = (id) => document.getElementById(id);
+        const icons = () => window.lucide?.createIcons(); // page still works if the icon CDN is down
+        const caseNumber = () => parseInt($("caseNumber").value, 10) || 1;
 
-        function escapeHtml(str) {
-            return String(str)
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;");
+        function esc(value) {
+            return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
         }
 
         // fetch wrapper: returns JSON, or throws an Error with the API's message
-        async function apiFetch(url, options = {}) {
+        async function api(url, options = {}) {
             let res;
             try {
                 res = await fetch(url, options);
             } catch {
-                throw new Error("Cannot reach the server. Is it running?");
+                throw new Error("Cannot reach the server. It may be waking up; try again in a minute.");
             }
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
                 const d = data.detail;
-                const msg = Array.isArray(d) ? d.map(e => e.msg).join("; ") : (d || `Request failed (${res.status})`);
-                throw new Error(msg);
+                throw new Error(Array.isArray(d) ? d.map((e) => e.msg).join("; ") : d || `Request failed (${res.status})`);
             }
             return data;
         }
 
-        function panelError(message) {
-            return `<div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3.5 py-2.5 text-xs">${escapeHtml(message)}</div>`;
+        let toastTimer;
+        function toast(message, kind = "error") {
+            const el = $("toast");
+            el.className = `fixed bottom-4 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[calc(100%-2rem)] text-sm rounded-lg px-4 py-3 shadow-lg ${kind === "error" ? "bg-rose-600 text-white" : "bg-slate-900 text-white"}`;
+            el.textContent = message;
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add("hidden"), 5000);
         }
 
-        function truncatedNote(data) {
-            return data.truncated
-                ? `<div class="text-[11px] bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2">Long document: only the first part was analysed.</div>`
-                : "";
-        }
+        function toggleHelp(show) { $("help").classList.toggle("hidden", !show); }
 
-        function addIndexedFile(doc) {
-            document.getElementById("noFilesMsg")?.remove();
-            const list = document.getElementById("indexedList");
-            const key = `${doc.case_number}::${doc.filename}`;
-            list.querySelector(`[data-key="${CSS.escape(key)}"]`)?.remove();
-            const li = document.createElement("li");
-            li.dataset.key = key;
-            li.className = "flex items-center justify-between bg-slate-950 border border-slate-800 rounded-md px-2 py-1.5";
-            li.innerHTML = `<span class="truncate text-slate-300 pr-2" title="${escapeHtml(doc.filename)}">${escapeHtml(doc.filename)}</span><span class="text-[10px] font-bold bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded shrink-0">#${doc.case_number}</span>`;
-            list.prepend(li);
-        }
-
-        async function loadIndexedFiles() {
+        // ---------------- documents ----------------
+        async function loadDocs() {
             try {
-                const docs = await apiFetch("/documents");
-                docs.forEach(addIndexedFile);
-            } catch { /* sidebar list is optional */ }
+                state.docs = await api(`/documents?case_number=${caseNumber()}`);
+            } catch (err) {
+                state.docs = [];
+                toast(err.message);
+            }
+            if (!state.docs.some((d) => d.filename === state.activeDoc)) {
+                state.activeDoc = state.docs[0]?.filename ?? null;
+            }
+            renderDocs();
         }
-        loadIndexedFiles();
 
-        function formatReply(text) {
-            let safe = escapeHtml(text);
+        function renderDocs() {
+            const list = $("docList");
+            if (!state.docs.length) {
+                list.innerHTML = `<li class="text-xs text-slate-500 italic">No documents yet in Case #${caseNumber()}.</li>`;
+            } else {
+                list.innerHTML = state.docs.map((d) => `
+                    <li>
+                        <div class="doc-item border border-slate-700 rounded-md px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-slate-500"
+                             aria-selected="${d.filename === state.activeDoc}" data-file="${esc(d.filename)}" onclick="selectDoc(this.dataset.file)">
+                            <i data-lucide="file-text" class="w-4 h-4 text-indigo-300 shrink-0"></i>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-xs text-slate-100 truncate" title="${esc(d.filename)}">${esc(d.filename)}</div>
+                                <div class="text-[10px] text-slate-500">${d.pages} page${d.pages === 1 ? "" : "s"}</div>
+                            </div>
+                            <button class="text-slate-500 hover:text-rose-400 p-1" title="Remove from case" data-file="${esc(d.filename)}"
+                                onclick="event.stopPropagation(); deleteDoc(this.dataset.file)"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                    </li>`).join("");
+            }
 
-            // Render **bold**
-            safe = safe.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-slate-900">$1</strong>');
+            const scope = $("scope");
+            const current = scope.value;
+            scope.innerHTML = `<option value="">All documents</option>` +
+                state.docs.map((d) => `<option value="${esc(d.filename)}">${esc(d.filename)}</option>`).join("");
+            scope.value = state.docs.some((d) => d.filename === current) ? current : "";
 
-            // Render [Page 1] or 【Page 1】 as inline badges
-            safe = safe.replace(/[\[\【](Page\s*\d+)[\]\】]/gi,
-                '<span class="inline-block text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded ml-1">$1</span>'
-            );
+            $("activeDocName").textContent = state.activeDoc || "none";
+            const step1 = $("step1"); // only exists while the welcome card is shown
+            if (step1) {
+                step1.className = `w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${state.docs.length ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-700"}`;
+                step1.textContent = state.docs.length ? "✓" : "1";
+            }
+            updateToolUI();
+            icons();
+        }
 
-            // Render bullet lists cleanly
-            const lines = safe.split('\n');
-            let html = '';
-            let inList = false;
+        function selectDoc(filename) {
+            state.activeDoc = filename;
+            renderDocs();
+            showCachedResult();
+        }
 
-            for (let line of lines) {
-                const trimmed = line.trim();
-                if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-                    if (!inList) {
-                        html += '<ul class="list-disc pl-4 space-y-1.5 my-1.5">';
-                        inList = true;
-                    }
-                    html += `<li>${trimmed.slice(2)}</li>`;
-                } else {
-                    if (inList) {
-                        html += '</ul>';
-                        inList = false;
-                    }
-                    if (trimmed) html += `<p class="mb-1.5">${trimmed}</p>`;
+        async function deleteDoc(filename) {
+            if (!confirm(`Remove "${filename}" from Case #${caseNumber()}?`)) return;
+            try {
+                await api(`/documents?case_number=${caseNumber()}&filename=${encodeURIComponent(filename)}`, { method: "DELETE" });
+                Object.keys(state.results).forEach((k) => k.startsWith(`${caseNumber()}|${filename}|`) && delete state.results[k]);
+                toast(`Removed ${filename}`, "info");
+                await loadDocs();
+                showCachedResult();
+            } catch (err) { toast(err.message); }
+        }
+
+        function setUploadStatus(text, kind) {
+            const colors = { busy: "bg-slate-950 text-slate-300", ok: "bg-emerald-500/15 text-emerald-300", error: "bg-rose-500/15 text-rose-300" };
+            const el = $("uploadStatus");
+            el.className = `text-xs rounded-md p-2 mt-2 leading-snug ${colors[kind]}`;
+            el.textContent = text;
+        }
+
+        async function uploadFiles(files) {
+            const pdfs = [...files].filter((f) => f.name.toLowerCase().endsWith(".pdf"));
+            if (!pdfs.length) return setUploadStatus("Please choose PDF files.", "error");
+            let last = null;
+            for (const [i, file] of pdfs.entries()) {
+                setUploadStatus(`Reading ${file.name} (${i + 1}/${pdfs.length})...`, "busy");
+                const form = new FormData();
+                form.append("file", file);
+                try {
+                    last = await api(`/upload-document?case_number=${caseNumber()}`, { method: "POST", body: form });
+                } catch (err) {
+                    setUploadStatus(`${file.name}: ${err.message}`, "error");
+                    await loadDocs();
+                    return;
                 }
             }
-            if (inList) html += '</ul>';
-            return html;
+            setUploadStatus(`Added ${pdfs.length} document${pdfs.length > 1 ? "s" : ""} to Case #${caseNumber()}.`, "ok");
+            state.activeDoc = last.filename;
+            await loadDocs();
+            showCachedResult();
         }
 
-        function switchRightTab(tab) {
-            activeRightTab = tab;
-            document.getElementById("rview-tasks").classList.toggle("hidden", tab !== "tasks");
-            document.getElementById("rview-risks").classList.toggle("hidden", tab !== "risks");
+        async function loadSample() {
+            const btn = $("sampleBtn");
+            btn.disabled = true;
+            setUploadStatus("Adding the sample contract...", "busy");
+            try {
+                const data = await api(`/sample?case_number=${caseNumber()}`, { method: "POST" });
+                setUploadStatus(`Sample contract added to Case #${data.case_number}. Try a question below.`, "ok");
+                state.activeDoc = data.filename;
+                await loadDocs();
+                showCachedResult();
+                $("question").focus();
+            } catch (err) {
+                setUploadStatus(err.message, "error");
+            } finally { btn.disabled = false; }
+        }
 
-            const tBtn = document.getElementById("rtab-tasks");
-            const rBtn = document.getElementById("rtab-risks");
-            if (tab === "tasks") {
-                tBtn.className = "px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 transition shrink-0";
-                rBtn.className = "px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-transparent flex items-center gap-1 transition shrink-0";
-            } else {
-                rBtn.className = "px-2.5 py-1 rounded-md text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-1 transition shrink-0";
-                tBtn.className = "px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-transparent flex items-center gap-1 transition shrink-0";
+        // ---------------- ask ----------------
+        function formatAnswer(text) {
+            let safe = esc(text)
+                .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+                .replace(/[\[【]\s*(Page\s*\d+(?:\s*[,–-]\s*\d+)*)\s*[\]】]/gi,
+                    '<span class="inline-block text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded mx-0.5 align-middle">$1</span>');
+            let html = "", inList = false;
+            for (const raw of safe.split("\n")) {
+                const line = raw.trim();
+                const item = line.match(/^(?:[-*•]|\d+[.)])\s+(.*)/);
+                if (item) {
+                    if (!inList) { html += '<ul class="list-disc pl-5 space-y-1 my-1">'; inList = true; }
+                    html += `<li>${item[1]}</li>`;
+                } else {
+                    if (inList) { html += "</ul>"; inList = false; }
+                    if (line) html += `<p class="my-1">${line}</p>`;
+                }
             }
+            return html + (inList ? "</ul>" : "");
         }
 
-        function runActiveAnalysis() {
-            if (activeRightTab === "tasks") extractTasks();
-            else analyzeRisks();
+        function bubble(html, side = "left") {
+            const row = document.createElement("div");
+            row.className = `flex ${side === "right" ? "justify-end" : "justify-start"}`;
+            row.innerHTML = html;
+            $("chat").appendChild(row);
+            $("chat").scrollTop = $("chat").scrollHeight;
+            return row;
         }
 
-        function usePrompt(text) {
-            document.getElementById("questionInput").value = text;
-            askAI();
+        async function ask(question) {
+            question = question.trim();
+            if (!question) return;
+            if (!state.docs.length) return toast("Add a document first, or click 'Try a sample contract'.");
+            $("welcome")?.remove();
+
+            const scope = $("scope").value || null;
+            bubble(`<div class="bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-2.5 max-w-[85%] text-sm shadow-sm">
+                        <div class="text-[10px] text-indigo-200 mb-0.5">Case #${caseNumber()}${scope ? " · " + esc(scope) : ""}</div>${esc(question)}</div>`, "right");
+            $("question").value = "";
+            $("askBtn").disabled = true;
+            const waiting = bubble(`<div class="bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm flex gap-1.5">
+                <span class="dot w-2 h-2 rounded-full bg-indigo-500"></span><span class="dot w-2 h-2 rounded-full bg-indigo-500"></span><span class="dot w-2 h-2 rounded-full bg-indigo-500"></span></div>`);
+
+            try {
+                const data = await api("/ask", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ case_number: caseNumber(), client_name: $("clientName").value || "Client", question, filename: scope }),
+                });
+                waiting.remove();
+                const sources = data.sources.length ? `
+                    <details class="mt-3 border-t border-slate-100 pt-2">
+                        <summary class="text-xs font-semibold text-indigo-700 cursor-pointer select-none">Sources (${data.sources.length}) · check the exact text</summary>
+                        <div class="mt-2 space-y-2">${data.sources.map((s) => `
+                            <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+                                <div class="text-[11px] font-semibold text-slate-700 mb-1">📄 ${esc(s.filename)} · page ${s.page}</div>
+                                <blockquote class="text-xs text-slate-600 border-l-2 border-indigo-300 pl-2 leading-relaxed">${esc(s.excerpt)}</blockquote>
+                            </div>`).join("")}</div>
+                    </details>` : "";
+                const notFound = data.answered ? "" :
+                    `<div class="mt-2 text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-md px-2.5 py-1.5">This is not in the documents of this case, so CaseLens did not guess. Try rewording, or add the right document.</div>`;
+                const row = bubble(`<div class="bg-white border border-slate-200 rounded-2xl rounded-tl-sm px-4 py-3 max-w-[92%] text-sm text-slate-800 shadow-sm">
+                        <div class="flex items-center justify-between gap-3 mb-1">
+                            <span class="text-[10px] font-bold text-indigo-600 uppercase tracking-wide">CaseLens AI</span>
+                            <button class="copy text-slate-400 hover:text-slate-800" title="Copy answer"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                        <div class="leading-relaxed">${formatAnswer(data.answer)}</div>${notFound}${sources}</div>`);
+                row.querySelector(".copy").onclick = () => navigator.clipboard?.writeText(data.answer).then(() => toast("Answer copied", "info"));
+                icons();
+            } catch (err) {
+                waiting.remove();
+                bubble(`<div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-2.5 text-sm max-w-[92%]">${esc(err.message)}</div>`);
+            } finally {
+                $("askBtn").disabled = false;
+                $("chat").scrollTop = $("chat").scrollHeight;
+            }
         }
 
         function clearChat() {
-            document.getElementById("chatMessages").innerHTML = "";
+            $("chat").innerHTML = "";
         }
 
-        async function uploadPDF() {
-            const file = document.getElementById("pdfFile").files[0];
-            const caseNum = document.getElementById("caseNumber").value;
-            const status = document.getElementById("uploadStatus");
-            const btn = document.getElementById("uploadBtn");
+        // ---------------- tools ----------------
+        const resultKey = () => `${caseNumber()}|${state.activeDoc}|${state.tool}`;
 
-            if (!file) {
-                status.className = "text-[11px] rounded-md p-2 bg-amber-500/15 text-amber-300 border border-amber-500/20";
-                status.textContent = "Please select a PDF first.";
-                status.classList.remove("hidden");
-                return;
-            }
-
-            btn.disabled = true;
-            status.className = "text-[11px] rounded-md p-2 bg-slate-950 text-slate-300 border border-slate-800";
-            status.textContent = "Indexing chunks into ChromaDB...";
-            status.classList.remove("hidden");
-
-            try {
-                const formData = new FormData();
-                formData.append("file", file);
-                const data = await apiFetch(`/upload-document?case_number=${encodeURIComponent(caseNum)}`, { method: "POST", body: formData });
-                status.className = "text-[11px] rounded-md p-2 bg-emerald-500/15 text-emerald-300 border border-emerald-500/20";
-                status.textContent = `Indexed ${data.total_pages}p (${data.total_chunks_saved} chunks) → Case #${data.case_number}`;
-                addIndexedFile(data);
-            } catch (err) {
-                status.className = "text-[11px] rounded-md p-2 bg-rose-500/15 text-rose-300 border border-rose-500/20";
-                status.textContent = `Error: ${err.message}`;
-            } finally {
-                btn.disabled = false;
-            }
+        function updateToolUI() {
+            document.querySelectorAll(".tool-btn").forEach((b) => b.setAttribute("aria-selected", b.dataset.tool === state.tool));
+            $("runLabel").textContent = `Run ${TOOLS[state.tool].label}`;
+            $("runBtn").disabled = !state.activeDoc;
         }
 
-        async function askAI() {
-            const input = document.getElementById("questionInput");
-            const question = input.value.trim();
-            if (!question) return;
+        function selectTool(tool) {
+            state.tool = tool;
+            updateToolUI();
+            showCachedResult();
+        }
 
-            const chatBox = document.getElementById("chatMessages");
-            document.getElementById("chatWelcome")?.remove();
+        function showCachedResult() {
+            const data = state.results[resultKey()];
+            if (data) return renderReport(state.tool, data);
+            $("printBtn").disabled = true;
+            $("report").innerHTML = `<div class="border border-dashed border-slate-300 rounded-xl p-5 text-center text-sm text-slate-500 bg-white">
+                ${state.activeDoc ? `Press <b>Run ${TOOLS[state.tool].label}</b> to analyse <b>${esc(state.activeDoc)}</b>.` : "Select a document, choose a tool, then press <b>Run</b>."}</div>`;
+        }
 
-            const caseNum = parseInt(document.getElementById("caseNumber").value) || 101;
-            const clientName = document.getElementById("clientName").value || "Client";
-
-            const userMsg = document.createElement("div");
-            userMsg.className = "flex justify-end";
-            userMsg.innerHTML = `
-                <div class="bg-slate-900 text-white rounded-xl rounded-tr-sm px-3.5 py-2.5 max-w-[85%] text-xs shadow-sm">
-                    <div class="text-[10px] text-slate-400 mb-0.5">Case #${caseNum} • ${escapeHtml(clientName)}</div>
-                    <p class="leading-relaxed">${escapeHtml(question)}</p>
-                </div>
-            `;
-            chatBox.appendChild(userMsg);
-            input.value = "";
-
-            const loadingId = "loading-" + Date.now();
-            const aiLoading = document.createElement("div");
-            aiLoading.id = loadingId;
-            aiLoading.className = "flex justify-start";
-            aiLoading.innerHTML = `
-                <div class="bg-white border border-slate-200 rounded-xl rounded-tl-sm px-3.5 py-3 shadow-sm flex items-center gap-1.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 dot-1"></span>
-                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 dot-2"></span>
-                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 dot-3"></span>
-                </div>
-            `;
-            chatBox.appendChild(aiLoading);
-            chatBox.scrollTop = chatBox.scrollHeight;
-
+        async function runTool() {
+            if (!state.activeDoc) return toast("Select a document first.");
+            const tool = state.tool, key = resultKey();
+            $("runBtn").disabled = true;
+            $("report").innerHTML = `<div class="bg-white border border-slate-200 rounded-xl p-8 text-center">
+                <div class="inline-flex gap-1.5 mb-2"><span class="dot w-2 h-2 rounded-full bg-indigo-500"></span><span class="dot w-2 h-2 rounded-full bg-indigo-500"></span><span class="dot w-2 h-2 rounded-full bg-indigo-500"></span></div>
+                <p class="text-sm text-slate-600">${TOOLS[tool].wait}</p><p class="text-[11px] text-slate-400 mt-1">Usually 5 to 15 seconds</p></div>`;
             try {
-                const data = await apiFetch("/ask", {
+                const data = await api(TOOLS[tool].endpoint, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ client_name: clientName, case_number: caseNum, question })
+                    body: JSON.stringify({ case_number: caseNumber(), filename: state.activeDoc }),
                 });
-                document.getElementById(loadingId)?.remove();
-
-                const aiMsg = document.createElement("div");
-                aiMsg.className = "flex justify-start";
-                const sourcesBadges = data.sources.length
-                    ? `<div class="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap gap-1">
-                        ${data.sources.map(s => `<span class="text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100 px-2 py-0.5 rounded-full">📄 ${escapeHtml(s.filename)} · p.${s.page}</span>`).join("")}
-                       </div>`
-                    : "";
-                const abstained = !data.answered
-                    ? `<div class="mt-2 text-[10px] font-semibold text-amber-700">Not in the indexed documents, so no answer was guessed.</div>`
-                    : "";
-
-                aiMsg.innerHTML = `
-                    <div class="bg-white border border-slate-200 rounded-xl rounded-tl-sm px-4 py-3 max-w-[92%] text-xs text-slate-800 shadow-sm">
-                        <div class="text-[10px] font-bold text-indigo-600 uppercase tracking-wide mb-1.5">CaseLens AI</div>
-                        <div class="leading-relaxed space-y-1">${formatReply(data.answer)}</div>
-                        ${abstained}
-                        ${sourcesBadges}
-                    </div>
-                `;
-                chatBox.appendChild(aiMsg);
+                state.results[key] = data;
+                if (key === resultKey()) renderReport(tool, data);
             } catch (err) {
-                document.getElementById(loadingId)?.remove();
-                const errMsg = document.createElement("div");
-                errMsg.className = "flex justify-start";
-                errMsg.innerHTML = panelError(err.message);
-                chatBox.appendChild(errMsg);
-            } finally {
-                chatBox.scrollTop = chatBox.scrollHeight;
-            }
+                $("report").innerHTML = `<div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 text-sm">${esc(err.message)}</div>`;
+            } finally { updateToolUI(); }
         }
 
-        async function extractTasks() {
-            const file = document.getElementById("pdfFile").files[0];
-            const result = document.getElementById("tasksResult");
-            if (!file) {
-                result.innerHTML = panelError("Select a PDF in the left sidebar first.");
-                result.classList.remove("hidden");
-                return;
-            }
+        const card = (title, body, extra = "") => `<div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm ${extra}">
+            <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">${title}</h3>${body}</div>`;
+        const list = (items, empty, cls, prefix = "") => items.length
+            ? `<ul class="space-y-1.5">${items.map((t) => `<li class="text-sm ${cls} rounded-md px-2.5 py-1.5 border">${prefix}${esc(t)}</li>`).join("")}</ul>`
+            : `<p class="text-sm text-slate-400">${empty}</p>`;
+        const pageChip = (p) => p ? `<span class="text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded">Page ${p}</span>` : "";
 
-            document.getElementById("tasksEmpty").classList.add("hidden");
-            document.getElementById("tasksLoading").classList.remove("hidden");
-            document.getElementById("tasksResult").classList.add("hidden");
-
-            try {
-                const formData = new FormData();
-                formData.append("file", file);
-                const data = await apiFetch("/extract-tasks", { method: "POST", body: formData });
-                document.getElementById("tasksLoading").classList.add("hidden");
-                result.classList.remove("hidden");
-
-                const d = data.extracted_data || {};
-                const parties = (d.parties || []).length
-                    ? d.parties.map(p => `<span class="px-2 py-0.5 bg-slate-100 border border-slate-200 text-slate-700 rounded text-[11px] font-medium">${escapeHtml(p)}</span>`).join("")
-                    : `<span class="text-[11px] text-slate-400">None found</span>`;
-
-                const deadlines = (d.deadlines || []).length
-                    ? d.deadlines.map(dt => `<li class="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-md">📅 ${escapeHtml(dt)}</li>`).join("")
-                    : `<li class="text-[11px] text-slate-400">No deadlines detected.</li>`;
-
-                const actions = (d.action_items || []).length
-                    ? d.action_items.map(a => `<li class="flex items-start gap-2 text-xs text-slate-700 bg-slate-50 border border-slate-200/80 p-2.5 rounded-lg"><span class="text-emerald-600 font-bold">✓</span><span>${escapeHtml(a)}</span></li>`).join("")
-                    : `<li class="text-[11px] text-slate-400">No action items found.</li>`;
-
-                result.innerHTML = `
-                    ${truncatedNote(data)}
-                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Summary</h3>
-                        <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(d.summary || "No summary.")}</p>
-                    </div>
-                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Parties</h3>
-                        <div class="flex flex-wrap gap-1.5">${parties}</div>
-                    </div>
-                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Deadlines</h3>
-                        <ul class="space-y-1.5">${deadlines}</ul>
-                    </div>
-                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Action Items</h3>
-                        <ul class="space-y-1.5">${actions}</ul>
-                    </div>
-                    <details class="bg-slate-900 text-slate-300 rounded-lg p-3 text-[11px]">
-                        <summary class="cursor-pointer font-semibold">Raw JSON</summary>
-                        <pre class="mt-2 overflow-x-auto text-emerald-300">${escapeHtml(JSON.stringify(data, null, 2))}</pre>
-                    </details>
-                `;
-            } catch (err) {
-                document.getElementById("tasksLoading").classList.add("hidden");
-                result.innerHTML = panelError(`Task extraction failed: ${err.message}`);
-                result.classList.remove("hidden");
-            }
-        }
-
-        async function analyzeRisks() {
-            const file = document.getElementById("pdfFile").files[0];
-            const result = document.getElementById("risksResult");
-            if (!file) {
-                result.innerHTML = panelError("Select a PDF in the left sidebar first.");
-                result.classList.remove("hidden");
-                return;
-            }
-
-            document.getElementById("risksEmpty").classList.add("hidden");
-            document.getElementById("risksLoading").classList.remove("hidden");
-            document.getElementById("risksResult").classList.add("hidden");
-
-            try {
-                const formData = new FormData();
-                formData.append("file", file);
-                const data = await apiFetch("/analyze-risks", { method: "POST", body: formData });
-                document.getElementById("risksLoading").classList.add("hidden");
-                result.classList.remove("hidden");
-
-                const r = data.risk_report || {};
-                const level = (r.risk_level || "Medium").toLowerCase();
-                const badge = level === "high"
-                    ? "bg-rose-100 text-rose-700 border-rose-200"
-                    : level === "low"
-                        ? "bg-emerald-100 text-emerald-700 border-emerald-200"
-                        : "bg-amber-100 text-amber-700 border-amber-200";
-
-                const redFlags = (r.red_flags || []).length
-                    ? r.red_flags.map(f => {
-                        const clause = typeof f === "string" ? "Risk Flag" : (f.clause || "Clause");
-                        const reason = typeof f === "string" ? f : (f.reason || "");
-                        return `<div class="bg-rose-50/70 border border-rose-200 rounded-lg p-2.5"><div class="text-[11px] font-bold text-rose-800">🚩 ${escapeHtml(clause)}</div><p class="text-[11px] text-slate-700 mt-0.5 leading-snug">${escapeHtml(reason)}</p></div>`;
-                    }).join("")
-                    : `<p class="text-[11px] text-slate-400">No red flags detected.</p>`;
-
-                const missing = (r.missing_clauses || []).length
-                    ? r.missing_clauses.map(m => `<li class="text-[11px] text-slate-700 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-md">⚠️ ${escapeHtml(m)}</li>`).join("")
-                    : `<li class="text-[11px] text-slate-400">No missing clauses detected.</li>`;
-
-                result.innerHTML = `
-                    ${truncatedNote(data)}
-                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-                        <div class="flex items-center justify-between mb-1.5">
-                            <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Recommendation</h3>
-                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${badge}">${escapeHtml(r.risk_level || "Unknown")} Risk</span>
+        function renderReport(tool, data) {
+            let body = "";
+            if (tool === "brief") {
+                const b = data.brief;
+                body = card("In plain English", `${b.document_type ? `<span class="inline-block text-[11px] font-semibold bg-slate-100 border border-slate-200 rounded-full px-2 py-0.5 mb-2">${esc(b.document_type)}</span>` : ""}
+                        <p class="text-sm text-slate-700 leading-relaxed">${esc(b.plain_summary || "No summary.")}</p>`)
+                    + card("Key points", list(b.key_points, "None found.", "bg-slate-50 border-slate-200 text-slate-700", "• "))
+                    + card("What the client must do", list(b.client_must_do, "Nothing found.", "bg-emerald-50 border-emerald-200 text-emerald-900", "✓ "))
+                    + card("Watch out for", list(b.watch_out_for, "Nothing found.", "bg-amber-50 border-amber-200 text-amber-900", "⚠ "));
+            } else if (tool === "tasks") {
+                const d = data.extracted_data;
+                body = card("Summary", `<p class="text-sm text-slate-700 leading-relaxed">${esc(d.summary || "No summary.")}</p>`)
+                    + card("Parties", d.parties.length ? `<div class="flex flex-wrap gap-1.5">${d.parties.map((p) => `<span class="text-xs bg-slate-100 border border-slate-200 rounded px-2 py-0.5">${esc(p)}</span>`).join("")}</div>` : `<p class="text-sm text-slate-400">None found.</p>`)
+                    + card("Deadlines", list(d.deadlines, "No deadlines found.", "bg-amber-50 border-amber-200 text-amber-900", "📅 "))
+                    + card("Action items", list(d.action_items, "No action items found.", "bg-emerald-50 border-emerald-200 text-emerald-900", "✓ "));
+            } else if (tool === "timeline") {
+                body = card(`Timeline (${data.events.length} events)`, data.events.length ? `<ol class="relative border-l-2 border-slate-200 ml-1.5 space-y-3">${data.events.map((e) => `
+                    <li class="pl-4 relative">
+                        <span class="absolute -left-[7px] top-1 w-3 h-3 rounded-full ${e.is_deadline ? "bg-rose-500" : "bg-indigo-500"} ring-2 ring-white"></span>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-xs font-bold text-slate-900">${esc(e.date || "No exact date")}</span>
+                            ${e.is_deadline ? `<span class="text-[10px] font-bold bg-rose-100 text-rose-700 rounded px-1.5 py-0.5">DEADLINE</span>` : ""}
+                            ${pageChip(e.page)}
                         </div>
-                        <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(r.recommendation || "")}</p>
-                    </div>
-                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Red Flags</h3>
-                        <div class="space-y-2">${redFlags}</div>
-                    </div>
-                    <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-                        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Missing Clauses</h3>
-                        <ul class="space-y-1.5">${missing}</ul>
-                    </div>
-                    <details class="bg-slate-900 text-slate-300 rounded-lg p-3 text-[11px]">
-                        <summary class="cursor-pointer font-semibold">Raw JSON</summary>
-                        <pre class="mt-2 overflow-x-auto text-rose-300">${escapeHtml(JSON.stringify(data, null, 2))}</pre>
-                    </details>
-                `;
-            } catch (err) {
-                document.getElementById("risksLoading").classList.add("hidden");
-                result.innerHTML = panelError(`Risk audit failed: ${err.message}`);
-                result.classList.remove("hidden");
+                        <p class="text-sm text-slate-700 mt-0.5">${esc(e.description)}</p>
+                    </li>`).join("")}</ol>` : `<p class="text-sm text-slate-400">No dates found.</p>`);
+            } else if (tool === "risks") {
+                const r = data.risk_report;
+                const tone = { High: "bg-rose-100 text-rose-800 border-rose-300", Medium: "bg-amber-100 text-amber-800 border-amber-300", Low: "bg-emerald-100 text-emerald-800 border-emerald-300" }[r.risk_level] || "bg-slate-100 text-slate-700 border-slate-300";
+                const meaning = { High: "Serious problems. Negotiate before signing.", Medium: "Some terms need attention.", Low: "Mostly standard terms." }[r.risk_level] || "";
+                body = card("Overall risk", `<div class="flex items-center gap-2 mb-2"><span class="text-sm font-bold border rounded-full px-3 py-0.5 ${tone}">${esc(r.risk_level)}</span><span class="text-xs text-slate-500">${meaning}</span></div>
+                        <p class="text-sm text-slate-700 leading-relaxed"><b>Recommendation:</b> ${esc(r.recommendation || "None.")}</p>`)
+                    + card(`Red flags (${r.red_flags.length})`, r.red_flags.length ? `<div class="space-y-2">${r.red_flags.map((f) => `
+                        <div class="bg-rose-50 border border-rose-200 rounded-lg p-2.5"><div class="text-sm font-semibold text-rose-900">🚩 ${esc(f.clause || "Clause")}</div>
+                        <p class="text-xs text-slate-700 mt-0.5 leading-relaxed">${esc(f.reason)}</p></div>`).join("")}</div>` : `<p class="text-sm text-slate-400">No red flags found.</p>`)
+                    + card("Missing protections", list(r.missing_clauses, "Nothing missing found.", "bg-amber-50 border-amber-200 text-amber-900", "⚠ "));
             }
+            const note = data.truncated ? `<div class="text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2">Long document: only the first part was analysed.</div>` : "";
+            $("report").innerHTML = `
+                <div class="print-only mb-4"><h1 style="font-size:20px;font-weight:700">CaseLens AI · ${TOOLS[tool].label}</h1>
+                    <p style="font-size:12px;color:#475569">Case #${caseNumber()} · ${esc($("clientName").value)} · ${esc(state.activeDoc)} · ${new Date().toLocaleDateString()}</p></div>
+                ${note}${body}
+                <p class="text-[11px] text-slate-400 text-center pt-1">AI-generated from the document. Verify before relying on it.</p>`;
+            $("printBtn").disabled = false;
         }
+
+        // ---------------- wiring ----------------
+        $("chips").innerHTML = CHIPS.map(([label, q]) => `<button type="button" data-q="${esc(q)}"
+            class="chip text-xs bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full border border-slate-200">${label}</button>`).join("");
+        document.querySelectorAll(".chip").forEach((b) => (b.onclick = () => ask(b.dataset.q)));
+        document.querySelectorAll(".tool-btn").forEach((b) => (b.onclick = () => selectTool(b.dataset.tool)));
+        $("askForm").onsubmit = (e) => { e.preventDefault(); ask($("question").value); };
+        $("pdfFile").onchange = (e) => { uploadFiles(e.target.files); e.target.value = ""; };
+
+        let caseTimer;
+        $("caseNumber").oninput = () => {
+            clearTimeout(caseTimer);
+            caseTimer = setTimeout(() => { clearChat(); loadDocs().then(showCachedResult); }, 400);
+        };
+
+        const drop = $("dropZone");
+        ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("border-indigo-400"); }));
+        ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("border-indigo-400"); }));
+        drop.addEventListener("drop", (e) => uploadFiles(e.dataTransfer.files));
+        document.addEventListener("keydown", (e) => e.key === "Escape" && toggleHelp(false));
+
+        api("/health").then((h) => $("keyBanner").classList.toggle("hidden", h.llm_configured)).catch(() => {});
+        loadDocs().then(showCachedResult);
+        icons();
     </script>
 </body>
 

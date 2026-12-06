@@ -24,11 +24,13 @@ class AskRequest(BaseModel):
     client_name: str = Field(default="Client", max_length=120)
     case_number: int = Field(ge=1)
     question: str = Field(min_length=3, max_length=2000)
+    filename: str | None = None  # limit the search to one document of the case
 
 
 class Source(BaseModel):
     filename: str
     page: int
+    excerpt: str  # the retrieved text, so the user can verify the answer
 
 
 class AskResponse(BaseModel):
@@ -110,3 +112,75 @@ class RiskResponse(BaseModel):
     filename: str
     truncated: bool
     risk_report: RiskReport
+
+
+class DocumentRef(BaseModel):
+    """Points to a document that is already indexed."""
+
+    case_number: int = Field(ge=1)
+    filename: str = Field(min_length=1)
+
+
+class DeleteResponse(BaseModel):
+    case_number: int
+    filename: str
+    chunks_deleted: int
+
+
+class TimelineEvent(BaseModel):
+    date: str = ""
+    date_iso: str | None = None
+    description: str = ""
+    page: int | None = None
+    is_deadline: bool = False
+
+    @field_validator("page", mode="before")
+    @classmethod
+    def _page(cls, v: Any) -> int | None:
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return None
+
+    @field_validator("date", "description", mode="before")
+    @classmethod
+    def _text(cls, v: Any) -> str:
+        return str(v or "")
+
+    @field_validator("date_iso", mode="before")
+    @classmethod
+    def _iso(cls, v: Any) -> str | None:
+        v = str(v or "").strip()
+        return v if len(v) == 10 and v[4] == "-" and v[7] == "-" else None
+
+
+class TimelineResponse(BaseModel):
+    case_number: int
+    filename: str
+    truncated: bool
+    events: list[TimelineEvent]
+
+
+class ClientBrief(BaseModel):
+    document_type: str = ""
+    plain_summary: str = ""
+    key_points: list[str] = []
+    client_must_do: list[str] = []
+    watch_out_for: list[str] = []
+
+    @field_validator("key_points", "client_must_do", "watch_out_for", mode="before")
+    @classmethod
+    def _lists(cls, v: Any) -> list[str]:
+        return _to_str_list(v)
+
+    @field_validator("document_type", "plain_summary", mode="before")
+    @classmethod
+    def _text(cls, v: Any) -> str:
+        return " ".join(map(str, v)) if isinstance(v, list) else str(v or "")
+
+
+class BriefResponse(BaseModel):
+    case_number: int
+    filename: str
+    truncated: bool
+    brief: ClientBrief

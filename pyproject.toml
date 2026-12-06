@@ -1,6 +1,6 @@
 [project]
 name = "caselens-ai"
-version = "1.0.0"
+version = "1.1.0"
 description = "Citation-grounded legal document assistant (RAG + structured extraction)"
 requires-python = ">=3.11"
 
@@ -15,6 +15,7 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["B017"]
 "app/prompts.py" = ["E501"]
+"scripts/make_sample_pdf.py" = ["E501"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.File", "fastapi.Query"]

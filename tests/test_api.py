@@ -65,7 +65,7 @@ def test_ask_returns_answer_with_sources(client, llm, lease_pdf):
     body = res.json()
     assert body["answered"] is True
     assert body["answer"].startswith("The rent is 500 USD")
-    assert {"filename": "lease.pdf", "page": 1} in body["sources"]
+    assert ("lease.pdf", 1) in {(s["filename"], s["page"]) for s in body["sources"]}
     # The retrieved excerpts, tagged with page numbers, are what the LLM sees
     assert "[Page 1]" in llm.calls[0]["user"]
     assert "What is the monthly rent?" in llm.calls[0]["user"]
@@ -77,7 +77,7 @@ def test_sources_only_list_cited_pages(client, llm, lease_pdf):
     body = client.post(
         "/ask", json={"case_number": 101, "question": "notice period rent termination"}
     ).json()
-    assert body["sources"] == [{"filename": "lease.pdf", "page": 2}]
+    assert [(s["filename"], s["page"]) for s in body["sources"]] == [("lease.pdf", 2)]
 
 
 def test_ask_only_searches_the_requested_case(client, llm, lease_pdf):
