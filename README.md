@@ -148,3 +148,7 @@ The LLM is behind a small interface (`app/llm.py`), so tests inject a fake model
 ## Tech stack
 
 Python · FastAPI · Pydantic · PyMuPDF · ChromaDB · Groq (`openai/gpt-oss-120b`) · Tailwind CSS · pytest · GitHub Actions · Docker
+
+## Author
+
+Built by **Kazi Abdul Halim Sunny** · [Portfolio](https://kazisunny.vercel.app) · [LinkedIn](https://www.linkedin.com/in/kazisunny/) · [GitHub](https://github.com/kazihalim00)

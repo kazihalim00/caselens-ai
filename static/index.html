@@ -198,6 +198,15 @@
         </section>
     </div>
 
+    <!-- ===== FOOTER ===== -->
+    <footer class="no-print bg-slate-950 text-slate-400 text-[11px] px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 shrink-0">
+        <span>Built by <a href="https://kazisunny.vercel.app" target="_blank" rel="noopener" class="font-semibold text-slate-200 hover:text-white">Kazi Abdul Halim Sunny</a></span>
+        <span class="text-slate-600">·</span>
+        <a href="https://github.com/kazihalim00/caselens-ai" target="_blank" rel="noopener" class="hover:text-white">Source on GitHub</a>
+        <span class="text-slate-600">·</span>
+        <a href="https://www.linkedin.com/in/kazisunny/" target="_blank" rel="noopener" class="hover:text-white">LinkedIn</a>
+    </footer>
+
     <!-- ===== HOW IT WORKS ===== -->
     <div id="help" class="hidden fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-4" onclick="if (event.target === this) toggleHelp(false)">
         <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
@@ -212,6 +221,7 @@
                 <li><b>Checking.</b> Open "Sources" under any answer to read the exact text that was used.</li>
             </ol>
             <p class="text-xs text-slate-500 mt-4">CaseLens supports legal work; it does not replace a lawyer's judgement. Scanned (image-only) PDFs are not supported yet.</p>
+            <p class="text-xs text-slate-500 mt-2">Built by <a href="https://kazisunny.vercel.app" target="_blank" rel="noopener" class="font-semibold text-indigo-700 hover:underline">Kazi Abdul Halim Sunny</a>.</p>
         </div>
     </div>
 
@@ -564,7 +574,8 @@
                 <div class="print-only mb-4"><h1 style="font-size:20px;font-weight:700">CaseLens AI · ${TOOLS[tool].label}</h1>
                     <p style="font-size:12px;color:#475569">Case #${caseNumber()} · ${esc($("clientName").value)} · ${esc(state.activeDoc)} · ${new Date().toLocaleDateString()}</p></div>
                 ${note}${body}
-                <p class="text-[11px] text-slate-400 text-center pt-1">AI-generated from the document. Verify before relying on it.</p>`;
+                <p class="text-[11px] text-slate-400 text-center pt-1">AI-generated from the document. Verify before relying on it.</p>
+                <p class="print-only" style="font-size:10px;color:#94a3b8;text-align:center">Generated with CaseLens AI · built by Kazi Abdul Halim Sunny</p>`;
             $("printBtn").disabled = false;
         }
 
