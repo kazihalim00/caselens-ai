@@ -4,64 +4,77 @@
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-RAG-009688)
 
-**A legal document assistant that answers only from your documents, cites the page, and says "not found" instead of guessing.**
+**A legal document workspace that answers only with sentences copied word for word from your documents, cites the file and page of each one, and says "not found" instead of guessing.**
 
-**[Live demo → caselens-ai.onrender.com](https://caselens-ai.onrender.com/)** · click *Try a sample contract*, no upload needed. (Free hosting: the first visit can take about a minute to wake up.)
+**[Live demo → caselens-ai.onrender.com](https://caselens-ai.onrender.com/)** · click *Try it with a sample lease*, no upload needed. (Free hosting: the first visit can take about a minute to wake up.)
 
-Lawyers and paralegals spend hours searching long PDFs for one clause, deadline or party. CaseLens AI lets them upload case files, ask questions in plain language, and get answers grounded in the exact page. For any document it can also write a plain-English client brief, list tasks and deadlines, build a dated timeline and review the contract for risks.
+Lawyers and paralegals spend hours searching long PDFs for one clause, deadline or party, and they cannot trust a chatbot that paraphrases. CaseLens never writes the answer itself: the language model may only **point at** numbered sentences of your documents, and the server returns those sentences exactly as they appear in the file. If no sentence answers the question, the answer is "not found".
 
-![CaseLens workspace: cited answer, source text and client brief](docs/screenshot-brief.png)
+![Verbatim answer with citation, and a "not found" answer](docs/screenshot-answer.png)
 
 ## Features
 
 | | What it does | How |
 |---|---|---|
-| **Cited Q&A (RAG)** | Ask a question about a case; get an answer with `[Page N]` citations and the source files | PDF → chunks → ChromaDB vector search (filtered by case) → LLM with a strict grounding prompt |
-| **Abstention** | If the answer is not in the documents, it says so and shows no sources | Fixed "not found" contract in the system prompt, detected server-side (`answered: false`) |
-| **Case isolation** | Documents of one case never leak into answers for another | Every chunk stores `case_number`; retrieval uses a metadata filter |
-| **Verifiable sources** | Every answer lists the cited pages with the exact retrieved text | Sources are filtered to the pages the answer cites |
-| **Client brief** | Explains a document in plain English: summary, key points, what the client must do, what to watch out for | Structured output with a plain-language prompt |
-| **Case timeline** | Every date, deadline and term start/end in date order, with page numbers | Page-marked document text → JSON events → server-side date sort |
-| **Task extraction** | Parties, deadlines, action items and a summary | LLM JSON mode + Pydantic validation that tolerates imperfect model output |
-| **Risk review** | Risk level, red-flag clauses with reasons, missing protections, recommendation | Same structured-output pipeline with a risk-analyst prompt |
-| **Document management** | Several PDFs per case, ask across all of them or just one, remove a document | Metadata filters on case and file |
-| **Print / save as PDF** | Any analysis prints as a clean one-page report for the client file | Print stylesheet |
+| **Verbatim answers (strict RAG)** | Every answer is made only of sentences copied from the documents, each with file and page | The LLM sees numbered sentences and returns only ids (`{"sentence_ids": ["S4"]}`); the server looks the ids up and returns the original text. Ids it never offered are ignored, so the model cannot add a word |
+| **"Not found" instead of guessing** | If no sentence answers the question, CaseLens says so and shows no sources | `answerable: false`, an empty selection, or only invalid ids all become `answered: false` |
+| **Hybrid retrieval** | Finds the right clause whether you use its exact words ("Clause 9.2", "BDT 350,000") or other words | ChromaDB vector search + BM25 keyword search, merged with reciprocal rank fusion, filtered by case (and optionally by file) |
+| **Whole sentences, never fragments** | Quotes start and end on sentence boundaries even though chunks do not | Retrieved chunks are mapped back to their full page text and split with a legal-aware sentence splitter (knows "Ltd.", "Sec.", "3.1", "(iv)") |
+| **Works without an AI key** | Q&A still answers with exact quotes | Extractive fallback: IDF-weighted keyword coverage with a strict threshold, so weak matches become "not found" |
+| **Source viewer** | Click a citation to read the whole page with the quote highlighted | `GET /documents/page`, highlight by character offset |
+| **Verified analyses** | Timeline events and risk red flags carry an exact quote; anything whose quote is not in the document is dropped | `verify_quote` finds the quote in the page text (ignoring only case, quote style and spacing) and replaces it with the document's own text and real page |
+| **Client brief** | Plain-English explanation for a client who is not a lawyer | Structured JSON output, clearly labelled as an AI explanation |
+| **Parties & tasks** | Parties, deadlines, obligations, summary | Parties that the document never names are removed |
+| **Case workspace** | Named cases with client, several PDFs per case, search all or one, remove a file | Case isolation through metadata filters; case names stored in the browser |
+| **Production guard rails** | Optional access tokens, rate limiting, security headers, request ids and logs, CORS, upload limits | `app/security.py`, all configured by environment variables |
+| **Print / save as PDF** | Any analysis prints as a clean report for the client file | Print stylesheet |
 | **One-click demo** | A fictional 3-page commercial lease with deliberately one-sided clauses | `samples/`, generated by `scripts/make_sample_pdf.py` |
 
-![Risk review of the sample lease](docs/screenshot-risks.png)
+![Source viewer with the quoted sentence highlighted](docs/screenshot-source.png)
 
-## Architecture
+## How an answer is made
 
 ```mermaid
 flowchart LR
     subgraph Indexing
         A[PDF upload] --> B[PyMuPDF<br/>text per page]
-        B --> C[Chunk 500 chars<br/>100 overlap]
-        C --> D[(ChromaDB<br/>embeddings + metadata<br/>case, file, page)]
+        B --> C[Word-boundary chunks<br/>500 chars, 100 overlap<br/>+ start offset]
+        C --> D[(ChromaDB<br/>embeddings + metadata<br/>case, file, page, offset)]
     end
     subgraph Answering
-        Q[Question + case #] --> R[Vector search<br/>top-k, where case = #]
-        D --> R
-        R --> P[Prompt: excerpts tagged<br/>with page numbers]
-        P --> L[LLM via Groq<br/>temperature 0]
-        L --> S{Answer in<br/>excerpts?}
-        S -- yes --> Y[Answer + cited sources]
-        S -- no --> N[“Not found”, no sources]
+        Q[Question + case] --> V[Vector search]
+        Q --> K[BM25 keyword search]
+        D --> V & K
+        V & K --> F[Reciprocal rank fusion<br/>top-k chunks]
+        F --> S[Full page text →<br/>whole sentences S1..Sn]
+        S --> L{LLM picks ids<br/>JSON only}
+        L -- ids --> R[Server returns the<br/>original sentences<br/>+ file + page + offset]
+        L -- none / invalid --> N[Not found]
     end
 ```
+
+1. **Index.** Each page is cleaned (whitespace collapsed) and cut into overlapping chunks on word boundaries. Every chunk stores its case, file, page and character offset, so the exact page text can be rebuilt later.
+2. **Retrieve.** The question is searched in the current case by meaning (vectors) and by exact words (BM25); the two rankings are merged with RRF.
+3. **Expand to sentences.** For each retrieved chunk, CaseLens takes the full page text and keeps the whole sentences that overlap the chunk, numbered `S1…Sn` and de-duplicated.
+4. **Select.** The LLM (temperature 0, JSON mode) returns `{"answerable": bool, "sentence_ids": [...]}`. It is told to pick only sentences that state the answer. Without an API key, a strict keyword scorer does the selection.
+5. **Return verbatim.** The server maps ids back to sentences. The `quotes` array holds the exact text, file, page and offset; `answer` joins them with citations. Nothing the model wrote is shown.
+
+![Timeline where every event carries an exact quote](docs/screenshot-timeline.png)
 
 ```
 app/
   main.py          FastAPI app factory and routes
+  grounding.py     sentence splitter, BM25, RRF, sentence selection, quote verification
+  vector_store.py  ChromaDB wrapper: hybrid search, page rebuild, list, delete
+  security.py      access tokens, rate limit, security headers, request logging
   config.py        settings from environment / .env
   pdf.py           PDF reading, whitespace cleanup, word-boundary chunking
-  vector_store.py  ChromaDB wrapper (index, search, list, delete, rebuild page text)
   llm.py           LLM interface + Groq implementation (swappable, mockable)
   prompts.py       all prompts in one reviewed place
   schemas.py       request/response models and LLM-output validation
-static/index.html  web UI (responsive, works on phones)
+static/index.html  web app (no build step; icons vendored in static/vendor)
 samples/           fictional sample contract for the demo
-tests/             45 tests; run offline with a fake LLM and a local embedding
+tests/             61 tests; run offline with a fake LLM and a local embedding
 ```
 
 ## Quick start
@@ -94,60 +107,89 @@ docker run -p 8000:8000 --env-file .env -v caselens-data:/data caselens-ai
 | `POST` | `/sample?case_number=1` | Index the bundled sample contract |
 | `GET` | `/documents?case_number=101` | List indexed files (all cases if omitted) |
 | `DELETE` | `/documents?case_number=101&filename=x.pdf` | Remove a file from a case |
-| `POST` | `/ask` | `{"case_number": 101, "question": "...", "filename": null}` → answer, `answered`, `sources` with excerpts |
+| `POST` | `/ask` | `{"case_number": 101, "question": "...", "filename": null}` → `answered`, `quotes` (verbatim), `answer`, `mode`, `sources` |
+| `GET` | `/documents/page?case_number=101&filename=x.pdf&page=2` | Full text of one page (for showing a quote in context) |
 | `POST` | `/analyze/brief` | `{"case_number", "filename"}` → plain-English client brief |
 | `POST` | `/analyze/tasks` | → parties, deadlines, action items, summary |
-| `POST` | `/analyze/timeline` | → dated events in order, deadlines flagged, page numbers |
-| `POST` | `/analyze/risks` | → risk level, red flags, missing clauses, recommendation |
+| `POST` | `/analyze/timeline` | → dated events in order, each with a verified exact quote and page; `discarded` count |
+| `POST` | `/analyze/risks` | → risk level, red flags with verified quotes, missing clauses, recommendation |
 | `POST` | `/extract-tasks`, `/analyze-risks` | Same analyses on an uploaded PDF without indexing it |
-| `GET` | `/health` | Status, whether the LLM key is configured, chunk count |
+| `GET` | `/health` | Status, LLM configured, answer mode, auth required, chunk count |
 
 Example answer:
 
 ```json
 {
-  "client": "John Doe",
+  "client": "Nila Textiles Ltd",
   "case_number": 101,
-  "answer": "The tenant must give 60 days written notice [Page 2].",
   "answered": true,
-  "sources": [{ "filename": "lease.pdf", "page": 2, "excerpt": "The tenant must give 60 days written notice..." }]
+  "mode": "llm",
+  "quotes": [
+    {
+      "id": "S3",
+      "text": "9.1 The Landlord may end this Agreement at any time by giving the Tenant 30 days' written notice.",
+      "filename": "lease.pdf",
+      "page": 2,
+      "start": 1184
+    }
+  ],
+  "answer": "\"9.1 The Landlord may end this Agreement at any time by giving the Tenant 30 days' written notice.\" [lease.pdf, Page 2]",
+  "sources": [{ "filename": "lease.pdf", "page": 2, "excerpt": "...retrieved passage..." }]
 }
 ```
 
-Errors use proper HTTP status codes with a readable `detail`: 404 unknown case, 413 file too large, 415 not a PDF, 422 no extractable text (scanned PDF), 502 bad LLM output, 503 missing API key.
+When the documents do not contain the answer: `"answered": false`, `"quotes": []`, `"sources": []`, `"answer": "This information is not found in the uploaded documents."`
+
+Errors use proper HTTP status codes with a readable `detail`: 401 missing/invalid access token, 404 unknown case, 413 file too large, 415 not a PDF, 422 no extractable text (scanned PDF), 429 rate limit, 502 bad LLM output, 503 missing API key (analysis tools only).
+
+## Production settings
+
+All settings are environment variables (see `.env.example`).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ACCESS_TOKENS` | empty | Comma-separated tokens. When set, every API call needs `Authorization: Bearer <token>`; the web app asks for it once |
+| `RATE_LIMIT_PER_MINUTE` | 60 | Per client, on upload, ask and analysis routes (in-memory; use one worker or a shared limiter at the proxy) |
+| `CORS_ORIGINS` | empty | Allowed origins if the API is called from another domain |
+| `ANSWER_MODE` | `auto` | `extractive` never sends questions to the LLM |
+| `STRICT_ANALYSIS` | `true` | Drop analysis items whose quote or party name is not in the document |
+| `TOP_K`, `MAX_EVIDENCE_SENTENCES`, `MAX_ANSWER_SENTENCES` | 6, 40, 4 | Retrieval depth and answer length |
+
+Every response carries `X-Request-ID` (pass your own to trace a request) and standard security headers, and each request is logged with method, path, status and time.
 
 ## Testing
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q        # 45 tests, no network or API key needed
+pytest -q        # 61 tests, no network or API key needed
 ruff check .
 ```
 
-The LLM is behind a small interface (`app/llm.py`), so tests inject a fake model and an offline bag-of-words embedding. They cover chunking and page-text rebuilding, upload validation, re-upload replacement, deletion, case and document isolation, citation and abstention behaviour, timeline ordering, imperfect JSON from the model, truncation of long documents and error codes. CI runs lint and tests on every push.
+The LLM is behind a small interface (`app/llm.py`), so tests inject a fake model and an offline bag-of-words embedding. They cover: every quote being an exact slice of the stored page, the model being unable to inject text (unknown ids, free text), abstention, case and document isolation, the legal sentence splitter, quote verification, dropping invented timeline events / red flags / parties, the keyword fallback without an API key, hybrid ranking, access tokens, rate limiting, upload validation, re-upload replacement, deletion and error codes. CI runs lint and tests on every push.
 
 ## Design decisions
 
-- **Cite or abstain.** For legal work a wrong answer is worse than no answer, so the prompt forbids outside knowledge and the API reports `answered: false` with no sources when the model abstains.
-- **Sources follow citations.** The `sources` list contains the retrieved pages the answer actually cites, not every retrieved chunk.
-- **Page-aware chunks.** Chunking happens per page on word boundaries, so every chunk knows its page number, citations stay exact and source excerpts never start mid-word. Each chunk stores its offset, so the full page text can be rebuilt for analysis without re-uploading.
-- **Built for non-lawyers too.** The client brief and the UI use plain language; the "How it works" panel explains the method in four steps.
-- **Validate model output.** JSON from the LLM goes through Pydantic models that coerce common mistakes (a string instead of a list, lowercase risk level) instead of crashing the request.
-- **Honest limits.** Extraction and risk review read the first `MAX_ANALYSIS_CHARS` characters; the response says `truncated: true` when a document was longer.
+- **Select, never generate.** For legal work a fluent wrong answer is worse than no answer. Letting the model choose sentence ids, instead of writing text, makes a hallucinated answer impossible by construction: the only text that can reach the user is text from the file.
+- **Abstain by default.** Empty selection, `answerable: false`, or ids that were never offered all become "not found".
+- **Whole sentences.** Chunks are sized for retrieval, sentences for reading. Mapping chunks back to page sentences gives quotes that make sense on their own and can be cited.
+- **Hybrid retrieval.** Embeddings blur exact clause numbers, amounts and names; BM25 catches them. RRF needs no score calibration between the two.
+- **Verify what the model quotes.** Structured analyses ask for an exact quote per item; the server finds it in the document and shows the document's own text and page, or drops the item.
+- **Honest limits.** Analyses read the first `MAX_ANALYSIS_CHARS` characters and say `truncated: true` when a document was longer. The client brief is labelled as an AI explanation.
+- **Quotes are exact after whitespace cleanup.** PDF line breaks and repeated spaces are collapsed to single spaces when a page is indexed; every other character is the document's own.
 
 ## Limitations and roadmap
 
 - [ ] OCR for scanned PDFs (currently rejected with a clear message)
+- [ ] DOCX and plain-text uploads
 - [ ] Map-reduce analysis so long contracts are analysed in full
 - [ ] Compare two versions of a contract and list what changed
-- [ ] Persistent storage on the hosted demo (free tier resets on restart)
 - [ ] Retrieval evaluation set (hit rate, citation accuracy, abstention rate)
-- [ ] Hybrid search (BM25 + vectors) for exact clause numbers and names
-- [ ] Authentication and per-user case access
+- [ ] User accounts and per-organisation case storage (today: shared access tokens)
+- [ ] Shared rate limiter (Redis) for multi-instance deployments
 
 ## Tech stack
 
-Python · FastAPI · Pydantic · PyMuPDF · ChromaDB · Groq (`openai/gpt-oss-120b`) · Tailwind CSS · pytest · GitHub Actions · Docker
+Python · FastAPI · Pydantic · PyMuPDF · ChromaDB · BM25 + RRF hybrid retrieval · Groq (`openai/gpt-oss-120b`) · vanilla JS + CSS (no build step) · Lucide icons · pytest · GitHub Actions · Docker
 
 ## Author
 

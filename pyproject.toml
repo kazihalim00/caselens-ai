@@ -1,7 +1,7 @@
 [project]
 name = "caselens-ai"
-version = "1.1.0"
-description = "Citation-grounded legal document assistant (RAG + structured extraction)"
+version = "2.0.0"
+description = "Strict, citation-grounded legal document assistant: verbatim answers or not found"
 requires-python = ">=3.11"
 
 [tool.ruff]

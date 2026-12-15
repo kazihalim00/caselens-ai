@@ -54,15 +54,33 @@ class BagOfWordsEmbedding(EmbeddingFunction[Documents]):
 
 
 class FakeLLM:
-    """Records every call and returns canned replies."""
+    """Records every call and returns canned replies.
+
+    `reply` may be a string, or a function of the user prompt (used to pick
+    sentence ids, which depend on retrieval order).
+    """
 
     def __init__(self) -> None:
         self.calls: list[dict] = []
-        self.reply = "The rent is 500 USD per month [Page 1]."
+        self.reply = self.select("monthly rent")
+
+    @staticmethod
+    def select(*phrases: str):
+        """Reply with the ids of the numbered sentences that contain any phrase."""
+
+        def pick(user: str) -> str:
+            ids = [
+                m.group(1)
+                for m in re.finditer(r"^\[(S\d+)\] .*$", user, re.MULTILINE)
+                if any(p.lower() in m.group(0).lower() for p in phrases)
+            ]
+            return json.dumps({"answerable": bool(ids), "sentence_ids": ids})
+
+        return pick
 
     def complete(self, system: str, user: str, *, json_mode: bool = False) -> str:
         self.calls.append({"system": system, "user": user, "json_mode": json_mode})
-        return self.reply
+        return self.reply(user) if callable(self.reply) else self.reply
 
 
 def make_pdf(pages: list[str]) -> bytes:
