@@ -65,3 +65,32 @@ def test_bm25_prefers_exact_terms():
 
 def test_rrf_merges_rankings():
     assert reciprocal_rank_fusion([["a", "b", "c"], ["c", "a"]])[0] == "a"
+
+
+def test_sentence_that_leans_on_the_previous_one_gets_its_context():
+    from app.grounding import guard, split_sentences, with_context
+
+    page = "The Tenant may sub-let with consent. However, consent may be refused for any reason."
+    second = split_sentences(page)[1]
+    start, text = with_context(page, second.start, second.text)
+    assert start == 0 and text == page
+    assert guard(text, page, start)
+
+
+def test_independent_sentence_is_not_extended():
+    from app.grounding import split_sentences, with_context
+
+    page = "Rent is due monthly. The deposit is BDT 10,000."
+    second = split_sentences(page)[1]
+    assert with_context(page, second.start, second.text) == (second.start, second.text)
+
+
+def test_guard_rejects_anything_that_is_not_the_page_text():
+    from app.grounding import guard
+
+    page = "The rent is BDT 500."
+    assert guard("rent is BDT 500", page, 4)
+    assert not guard("rent is BDT 900", page, 4)
+    assert not guard("rent is BDT 500", page, 0)  # right words, wrong place
+    assert not guard("rent", None, 0)
+    assert not guard("", page, 0)

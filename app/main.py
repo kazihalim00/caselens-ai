@@ -20,9 +20,11 @@ from .grounding import (
     Evidence,
     appears_in,
     extractive_select,
+    guard,
     parse_selected_ids,
     sentences_in_span,
     verify_quote,
+    with_context,
 )
 from .llm import LLM, GroqLLM, LLMError, parse_json
 from .pdf import PDFError, chunk_spans, normalize_whitespace, read_pdf_pages
@@ -62,6 +64,7 @@ STATIC_DIR = ROOT / "static"
 SAMPLE_PDF = ROOT / "samples" / "sample-commercial-lease.pdf"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+log = logging.getLogger("caselens")
 
 
 def collect_evidence(
@@ -101,6 +104,37 @@ def collect_evidence(
             if len(evidence) >= limit:
                 return evidence
     return evidence
+
+
+def finalize_quotes(store: CaseStore, case_number: int, chosen: list[Evidence]) -> list[Evidence]:
+    """Add the sentence a quote depends on, then pass every quote through the guard."""
+    pages: dict[tuple[str, int], str | None] = {}
+    final: list[Evidence] = []
+    for q in chosen:
+        key = (q.filename, q.page)
+        if key not in pages:
+            pages[key] = store.get_page(case_number, q.filename, q.page)
+        page = pages[key]
+        if page is not None:
+            q.start, q.text = with_context(page, q.start, q.text)
+        if guard(q.text, page, q.start):
+            final.append(q)
+        else:
+            log.error("verbatim guard rejected %s p%s offset %s", q.filename, q.page, q.start)
+
+    # Context may have pulled in a sentence that was also chosen on its own:
+    # drop a quote that lies inside another one (and exact duplicates).
+    def inside(a: Evidence, b: Evidence) -> bool:
+        return (a.filename, a.page) == (b.filename, b.page) and (
+            b.start <= a.start and a.start + len(a.text) <= b.start + len(b.text)
+        )
+
+    kept: list[Evidence] = []
+    for q in final:
+        if any(inside(q, k) for k in kept):
+            continue
+        kept = [k for k in kept if not inside(k, q)] + [q]
+    return kept
 
 
 def build_sources(quotes: list[Evidence], excerpts: list[Excerpt]) -> list[Source]:
@@ -360,6 +394,7 @@ def create_app(
         else:
             chosen = extractive_select(query.question, evidence, settings.max_answer_sentences)
         chosen = chosen[: settings.max_answer_sentences]
+        chosen = finalize_quotes(store, query.case_number, chosen)
 
         return AskResponse(
             client=query.client_name,

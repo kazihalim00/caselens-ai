@@ -257,3 +257,29 @@ def test_frontend_is_served(client):
     res = client.get("/")
     assert res.status_code == 200
     assert "CaseLens" in res.text
+
+
+def test_dependent_sentence_is_quoted_with_its_context(client, llm):
+    pdf = make_pdf(
+        ["The Tenant may sub-let with written consent. However, consent may be refused."]
+    )
+    upload(client, pdf, name="lease2.pdf")
+    llm.reply = llm.select("However, consent")
+    body = client.post(
+        "/ask", json={"case_number": 101, "question": "Can consent be refused?"}
+    ).json()
+    [quote] = body["quotes"]
+    assert quote["text"].startswith("The Tenant may sub-let")
+    assert quote["text"].endswith("consent may be refused.")
+
+
+def test_context_and_its_sentence_are_not_quoted_twice(client, llm):
+    pdf = make_pdf(
+        ["The Tenant may sub-let with written consent. However, consent may be refused."]
+    )
+    upload(client, pdf, name="lease2.pdf")
+    llm.reply = llm.select("sub-let", "However, consent")
+    body = client.post(
+        "/ask", json={"case_number": 101, "question": "Can the tenant sub-let?"}
+    ).json()
+    assert len(body["quotes"]) == 1

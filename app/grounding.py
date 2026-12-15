@@ -253,6 +253,53 @@ def parse_selected_ids(data: dict, evidence: list[Evidence]) -> list[Evidence]:
     return sorted(picked.values(), key=lambda e: (e.filename, e.page, e.start))
 
 
+# ---------- context and the verbatim guard ----------
+
+# A sentence that starts with one of these leans on the sentence before it
+# ("However, ..." means nothing alone), so the previous sentence is quoted too.
+_LEANS_ON_PREVIOUS = re.compile(
+    r"^(however|therefore|thus|hence|accordingly|consequently|provided(?: that)?|but|"
+    r"such|this|these|that|those|in that case|in such (?:a )?case|in addition|also|"
+    r"furthermore|moreover|notwithstanding|subject to the above|otherwise|thereafter|"
+    r"it|they)\b",
+    re.IGNORECASE,
+)
+
+
+def with_context(page_text: str, start: int, text: str) -> tuple[int, str]:
+    """Extend a sentence backwards while it depends on the one before it.
+
+    Returns (start, text) of an exact slice of the page. At most two earlier
+    sentences are added, so a quote never grows into a whole page.
+    """
+    sentences = split_sentences(page_text)
+    index = next((i for i, s in enumerate(sentences) if s.start == start), None)
+    if index is None:
+        return start, text
+    first = index
+    while first > 0 and index - first < 2 and _LEANS_ON_PREVIOUS.match(sentences[first].text):
+        first -= 1
+    if first == index:
+        return start, text
+    new_start = sentences[first].start
+    end = start + len(text)
+    return new_start, page_text[new_start:end]
+
+
+def guard(quote_text: str, page_text: str | None, start: int) -> bool:
+    """The verbatim guard: a quote is shown only if it is the page text at `start`.
+
+    The answer pipeline cuts quotes out of the page, so a correct pipeline
+    always passes. The guard is the last check before anything is returned,
+    so "every shown quote is exact document text" is a checked property, not
+    a hope; a quote that fails is dropped and, if none survive, the answer is
+    "not found".
+    """
+    if not quote_text.strip() or page_text is None or start < 0:
+        return False
+    return page_text[start : start + len(quote_text)] == quote_text
+
+
 # ---------- quote verification ----------
 
 _TRANSLATE = str.maketrans({"“": '"', "”": '"', "„": '"', "‘": "'", "’": "'", "–": "-", "—": "-"})

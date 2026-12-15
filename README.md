@@ -48,7 +48,10 @@ flowchart LR
         V & K --> F[Reciprocal rank fusion<br/>top-k chunks]
         F --> S[Full page text →<br/>whole sentences S1..Sn]
         S --> L{LLM picks ids<br/>JSON only}
-        L -- ids --> R[Server returns the<br/>original sentences<br/>+ file + page + offset]
+        L -- ids --> C[Add the sentence a quote<br/>depends on]
+        C --> G{Verbatim guard:<br/>exact page text?}
+        G -- yes --> R[Original sentences<br/>+ file + page + offset]
+        G -- no --> N
         L -- none / invalid --> N[Not found]
     end
 ```
@@ -57,14 +60,17 @@ flowchart LR
 2. **Retrieve.** The question is searched in the current case by meaning (vectors) and by exact words (BM25); the two rankings are merged with RRF.
 3. **Expand to sentences.** For each retrieved chunk, CaseLens takes the full page text and keeps the whole sentences that overlap the chunk, numbered `S1…Sn` and de-duplicated.
 4. **Select.** The LLM (temperature 0, JSON mode) returns `{"answerable": bool, "sentence_ids": [...]}`. It is told to pick only sentences that state the answer. Without an API key, a strict keyword scorer does the selection.
-5. **Return verbatim.** The server maps ids back to sentences. The `quotes` array holds the exact text, file, page and offset; `answer` joins them with citations. Nothing the model wrote is shown.
+5. **Add context.** A chosen sentence that leans on the one before it ("However, …", "Such notice …", "Provided that …") is quoted together with that sentence, so a quote never loses its meaning.
+6. **Verbatim guard.** Before the response is sent, every quote is checked once more: it must be exactly the page text at its offset. A quote that fails is dropped (and logged as a bug); if none survive, the answer is "not found". "Every shown quote is document text" is a checked property, not a hope.
+7. **Return verbatim.** The server maps ids back to sentences. The `quotes` array holds the exact text, file, page and offset; `answer` joins them with citations. Nothing the model wrote is shown.
 
 ![Timeline where every event carries an exact quote](docs/screenshot-timeline.png)
 
 ```
 app/
   main.py          FastAPI app factory and routes
-  grounding.py     sentence splitter, BM25, RRF, sentence selection, quote verification
+  grounding.py     sentence splitter, BM25, RRF, sentence selection, context, verbatim guard,
+                   quote verification
   vector_store.py  ChromaDB wrapper: hybrid search, page rebuild, list, delete
   security.py      access tokens, rate limit, security headers, request logging
   config.py        settings from environment / .env
@@ -74,7 +80,7 @@ app/
   schemas.py       request/response models and LLM-output validation
 static/index.html  web app (no build step; icons vendored in static/vendor)
 samples/           fictional sample contract for the demo
-tests/             61 tests; run offline with a fake LLM and a local embedding
+tests/             66 tests; run offline with a fake LLM and a local embedding
 ```
 
 ## Quick start
@@ -161,7 +167,7 @@ Every response carries `X-Request-ID` (pass your own to trace a request) and sta
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q        # 61 tests, no network or API key needed
+pytest -q        # 66 tests, no network or API key needed
 ruff check .
 ```
 
@@ -170,6 +176,7 @@ The LLM is behind a small interface (`app/llm.py`), so tests inject a fake model
 ## Design decisions
 
 - **Select, never generate.** For legal work a fluent wrong answer is worse than no answer. Letting the model choose sentence ids, instead of writing text, makes a hallucinated answer impossible by construction: the only text that can reach the user is text from the file.
+- **Guard the output.** Quotes are cut out of the page, so they always pass; the guard still checks each one before it leaves the server, so a future bug cannot silently show altered text.
 - **Abstain by default.** Empty selection, `answerable: false`, or ids that were never offered all become "not found".
 - **Whole sentences.** Chunks are sized for retrieval, sentences for reading. Mapping chunks back to page sentences gives quotes that make sense on their own and can be cited.
 - **Hybrid retrieval.** Embeddings blur exact clause numbers, amounts and names; BM25 catches them. RRF needs no score calibration between the two.
@@ -183,7 +190,8 @@ The LLM is behind a small interface (`app/llm.py`), so tests inject a fake model
 - [ ] DOCX and plain-text uploads
 - [ ] Map-reduce analysis so long contracts are analysed in full
 - [ ] Compare two versions of a contract and list what changed
-- [ ] Retrieval evaluation set (hit rate, citation accuracy, abstention rate)
+- [ ] Retrieval evaluation set (hit rate, citation accuracy, abstention rate) and calibrated abstention
+- [ ] Optional cross-encoder reranking of the fused candidates
 - [ ] User accounts and per-organisation case storage (today: shared access tokens)
 - [ ] Shared rate limiter (Redis) for multi-instance deployments
 
