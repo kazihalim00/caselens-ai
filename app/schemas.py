@@ -33,12 +33,31 @@ class Source(BaseModel):
     excerpt: str  # the retrieved text, so the user can verify the answer
 
 
+class Quote(BaseModel):
+    """One sentence of the answer, copied character for character from a document."""
+
+    id: str
+    text: str
+    filename: str
+    page: int
+    start: int  # character offset in the page text, for highlighting
+
+
 class AskResponse(BaseModel):
     client: str
     case_number: int
-    answer: str
-    answered: bool  # False when the model abstained (answer not in the documents)
+    answer: str  # the quotes joined, each followed by its citation
+    answered: bool  # False when the documents do not contain the answer
+    mode: Literal["llm", "extractive"]  # who selected the sentences
+    quotes: list[Quote]  # the answer itself: verbatim document text only
     sources: list[Source]
+
+
+class PageText(BaseModel):
+    case_number: int
+    filename: str
+    page: int
+    text: str
 
 
 class UploadResponse(BaseModel):
@@ -81,6 +100,14 @@ class ExtractResponse(BaseModel):
 class RedFlag(BaseModel):
     clause: str = ""
     reason: str = ""
+    quote: str = ""  # verbatim document text (replaced by the server with the exact match)
+    page: int | None = None
+    verified: bool = False
+
+    @field_validator("clause", "reason", "quote", mode="before")
+    @classmethod
+    def _text(cls, v: Any) -> str:
+        return str(v or "")
 
 
 class RiskReport(BaseModel):
@@ -112,6 +139,7 @@ class RiskResponse(BaseModel):
     filename: str
     truncated: bool
     risk_report: RiskReport
+    discarded: int = 0  # red flags dropped because their quote was not found
 
 
 class DocumentRef(BaseModel):
@@ -133,6 +161,8 @@ class TimelineEvent(BaseModel):
     description: str = ""
     page: int | None = None
     is_deadline: bool = False
+    quote: str = ""  # verbatim document text that states the event
+    verified: bool = False
 
     @field_validator("page", mode="before")
     @classmethod
@@ -142,7 +172,7 @@ class TimelineEvent(BaseModel):
         except (TypeError, ValueError):
             return None
 
-    @field_validator("date", "description", mode="before")
+    @field_validator("date", "description", "quote", mode="before")
     @classmethod
     def _text(cls, v: Any) -> str:
         return str(v or "")
@@ -159,6 +189,7 @@ class TimelineResponse(BaseModel):
     filename: str
     truncated: bool
     events: list[TimelineEvent]
+    discarded: int = 0  # events dropped because their quote was not found in the document
 
 
 class ClientBrief(BaseModel):

@@ -58,22 +58,50 @@ def test_upload_requires_valid_case_number(client, lease_pdf):
 # ---------- ask ----------
 
 
-def test_ask_returns_answer_with_sources(client, llm, lease_pdf):
+def test_ask_returns_verbatim_quotes_with_citations(client, llm, lease_pdf):
     upload(client, lease_pdf)
     res = client.post("/ask", json={"case_number": 101, "question": "What is the monthly rent?"})
     assert res.status_code == 200
     body = res.json()
     assert body["answered"] is True
-    assert body["answer"].startswith("The rent is 500 USD")
+    assert body["mode"] == "llm"
+    [quote] = body["quotes"]
+    assert quote["text"] == "The monthly rent is 500 USD, payable on the first day of each month."
+    assert (quote["filename"], quote["page"]) == ("lease.pdf", 1)
+    assert body["answer"] == f'"{quote["text"]}" [lease.pdf, Page 1]'
     assert ("lease.pdf", 1) in {(s["filename"], s["page"]) for s in body["sources"]}
-    # The retrieved excerpts, tagged with page numbers, are what the LLM sees
-    assert "[Page 1]" in llm.calls[0]["user"]
+    # The model sees numbered sentences and must answer in JSON with ids only
+    assert llm.calls[0]["json_mode"] is True
+    assert "(lease.pdf, Page 1)" in llm.calls[0]["user"]
     assert "What is the monthly rent?" in llm.calls[0]["user"]
 
 
-def test_sources_only_list_cited_pages(client, llm, lease_pdf):
+def test_every_quote_is_exact_document_text(client, store, llm, lease_pdf):
     upload(client, lease_pdf)
-    llm.reply = "Notice period is 60 days [Page 2]."
+    llm.reply = llm.select("notice", "ends on")
+    body = client.post(
+        "/ask", json={"case_number": 101, "question": "How and when does the lease end?"}
+    ).json()
+    assert len(body["quotes"]) == 2
+    for q in body["quotes"]:
+        page = store.get_page(101, q["filename"], q["page"])
+        assert page[q["start"] : q["start"] + len(q["text"])] == q["text"]
+
+
+def test_model_cannot_inject_its_own_text(client, llm, lease_pdf):
+    upload(client, lease_pdf)
+    llm.reply = json.dumps(
+        {"answerable": True, "sentence_ids": ["S99", "The rent is 9,000 USD"], "answer": "9,000"}
+    )
+    body = client.post("/ask", json={"case_number": 101, "question": "What is the rent?"}).json()
+    assert body["answered"] is False
+    assert body["quotes"] == [] and body["sources"] == []
+    assert "9,000" not in body["answer"]
+
+
+def test_sources_only_list_quoted_pages(client, llm, lease_pdf):
+    upload(client, lease_pdf)
+    llm.reply = llm.select("60 days written notice")
     body = client.post(
         "/ask", json={"case_number": 101, "question": "notice period rent termination"}
     ).json()
@@ -91,10 +119,18 @@ def test_ask_only_searches_the_requested_case(client, llm, lease_pdf):
 
 def test_ask_abstains_and_hides_sources(client, llm, lease_pdf):
     upload(client, lease_pdf)
-    llm.reply = NOT_FOUND_ANSWER
+    llm.reply = json.dumps({"answerable": False, "sentence_ids": []})
     body = client.post("/ask", json={"case_number": 101, "question": "Who is the judge?"}).json()
     assert body["answered"] is False
-    assert body["sources"] == []
+    assert body["answer"] == NOT_FOUND_ANSWER
+    assert body["sources"] == [] and body["quotes"] == []
+
+
+def test_ask_with_invalid_model_json_is_502(client, llm, lease_pdf):
+    upload(client, lease_pdf)
+    llm.reply = "The rent is 500 USD."
+    res = client.post("/ask", json={"case_number": 101, "question": "What is the rent?"})
+    assert res.status_code == 502
 
 
 def test_ask_unknown_case_returns_404_without_calling_llm(client, llm):
@@ -164,7 +200,14 @@ def test_analyze_risks_normalizes_risk_level(client, llm, lease_pdf):
     llm.reply = json.dumps(
         {
             "risk_level": "high",
-            "red_flags": [{"clause": "Termination", "reason": "Only tenant must give notice"}],
+            "red_flags": [
+                {
+                    "clause": "Termination",
+                    "quote": "the tenant must give 60 days written notice",
+                    "reason": "Only tenant must give notice",
+                },
+                {"clause": "Invented", "quote": "Landlord may evict at will", "reason": "x"},
+            ],
             "missing_clauses": ["Dispute resolution"],
             "recommendation": "Add a mutual notice period.",
         }
@@ -173,7 +216,11 @@ def test_analyze_risks_normalizes_risk_level(client, llm, lease_pdf):
         "/analyze-risks", files={"file": ("lease.pdf", lease_pdf, "application/pdf")}
     ).json()
     assert body["risk_report"]["risk_level"] == "High"
-    assert body["risk_report"]["red_flags"][0]["clause"] == "Termination"
+    [flag] = body["risk_report"]["red_flags"]  # the invented quote was dropped
+    assert flag["clause"] == "Termination"
+    assert flag["quote"] == "The tenant must give 60 days written notice"  # document's own case
+    assert flag["page"] == 2 and flag["verified"] is True
+    assert body["discarded"] == 1
 
 
 # ---------- system ----------
@@ -185,7 +232,7 @@ def test_health(client):
     assert body["llm_configured"] is True
 
 
-def test_missing_api_key_gives_clear_503(store, lease_pdf):
+def test_without_api_key_ask_falls_back_to_keyword_extraction(store, lease_pdf):
     from fastapi.testclient import TestClient
 
     from app.config import Settings
@@ -193,7 +240,15 @@ def test_missing_api_key_gives_clear_503(store, lease_pdf):
 
     no_key = TestClient(create_app(Settings(groq_api_key=None), store=store, llm=None))
     upload(no_key, lease_pdf)
-    res = no_key.post("/ask", json={"case_number": 101, "question": "What is the rent?"})
+    body = no_key.post("/ask", json={"case_number": 101, "question": "monthly rent?"}).json()
+    assert body["mode"] == "extractive"
+    assert body["answered"] is True
+    assert body["quotes"][0]["text"].startswith("The monthly rent is 500 USD")
+
+    body = no_key.post("/ask", json={"case_number": 101, "question": "Who is the judge?"}).json()
+    assert body["answered"] is False
+
+    res = no_key.post("/analyze/brief", json={"case_number": 101, "filename": "lease.pdf"})
     assert res.status_code == 503
     assert "GROQ_API_KEY" in res.json()["detail"]
 
@@ -202,3 +257,29 @@ def test_frontend_is_served(client):
     res = client.get("/")
     assert res.status_code == 200
     assert "CaseLens" in res.text
+
+
+def test_dependent_sentence_is_quoted_with_its_context(client, llm):
+    pdf = make_pdf(
+        ["The Tenant may sub-let with written consent. However, consent may be refused."]
+    )
+    upload(client, pdf, name="lease2.pdf")
+    llm.reply = llm.select("However, consent")
+    body = client.post(
+        "/ask", json={"case_number": 101, "question": "Can consent be refused?"}
+    ).json()
+    [quote] = body["quotes"]
+    assert quote["text"].startswith("The Tenant may sub-let")
+    assert quote["text"].endswith("consent may be refused.")
+
+
+def test_context_and_its_sentence_are_not_quoted_twice(client, llm):
+    pdf = make_pdf(
+        ["The Tenant may sub-let with written consent. However, consent may be refused."]
+    )
+    upload(client, pdf, name="lease2.pdf")
+    llm.reply = llm.select("sub-let", "However, consent")
+    body = client.post(
+        "/ask", json={"case_number": 101, "question": "Can the tenant sub-let?"}
+    ).json()
+    assert len(body["quotes"]) == 1
